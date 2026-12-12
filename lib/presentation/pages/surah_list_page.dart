@@ -1,350 +1,273 @@
-// lib/presentation/pages/surah_list_page.dart
-import 'dart:convert';
-import 'dart:async';
-import 'dart:ui' as ui;
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:islam114/main.dart';
+
 import '../../core/services/settings_service.dart';
-import '../widgets/surah_card.dart';
+import '../../data/models/surah_model.dart';
+import '../../data/services/quran_repository.dart';
 
 class SurahListPage extends StatefulWidget {
-  const SurahListPage({super.key});
+  const SurahListPage({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<SurahListPage> createState() => _SurahListPageState();
 }
 
-class _SurahListPageState extends State<SurahListPage>
-    with TickerProviderStateMixin, RouteAware, WidgetsBindingObserver {
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-
-  final TextEditingController _searchController = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
-  List<Map<String, dynamic>> _surahs = [];
-  List<Map<String, dynamic>> _filteredSurahs = [];
-  bool _isLoading = true;
-  bool _isSearching = false;
-  String _language = 'english';
-  String _title = 'English Quran';
-  Timer? _debounceTimer;
-  bool _isInitialized = false;
-  bool _isTafseer = false;
-  PageRoute<dynamic>? _savedRoute;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 600),
-      vsync: this,
-    );
-    _fadeAnimation = CurvedAnimation(
-        parent: _animationController, curve: Curves.easeIn);
-
-    _searchController.addListener(() {
-      _filterSurahs(_searchController.text);
-    });
-
-    _animationController.forward();
-  }
+class _SurahListPageState extends State<SurahListPage> {
+  final _repository = QuranRepository.instance;
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  String? _language;
+  bool _tafseer = false;
+  String? _lastAppLanguage;
+  late Future<List<Surah>> _surahs;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    if (args != null) {
-      _language = args['language'] ?? 'english';
-      _isTafseer = args['isTafseer'] ?? false;
-      _updateTitle();
-    }
-
-    final modalRoute = ModalRoute.of(context);
-    _savedRoute = modalRoute is PageRoute ? modalRoute : null;
-    if (modalRoute is PageRoute) {
-      routeObserver.subscribe(this, modalRoute);
-    }
-
-    if (!_isInitialized) {
-      _isInitialized = true;
-      _loadSurahs();
-    }
+    final appLanguage = context.watch<SettingsService>().selectedLanguage;
+    if (_lastAppLanguage == appLanguage && _language != null) return;
+    final isFirstVisit = _lastAppLanguage == null;
+    _lastAppLanguage = appLanguage;
+    final args = widget.embedded
+        ? null
+        : ModalRoute.of(context)?.settings.arguments;
+    _language = quranLanguage(
+      isFirstVisit && args is Map && args['language'] != null
+          ? args['language']
+          : appLanguage,
+    );
+    if (isFirstVisit) _tafseer = args is Map && args['isTafseer'] == true;
+    _load();
   }
+
+  void _load() => _surahs = _repository.surahs(_language!);
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _animationController.dispose();
-    _searchController.dispose();
-    _scrollController.dispose();
-    _debounceTimer?.cancel();
-    if (_savedRoute != null) routeObserver.unsubscribe(this);
+    _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _updateTitle() {
-    String newTitle;
-    if (_isTafseer) {
-      switch (_language) {
-        case 'assamese': newTitle = 'অসমীয়া কোৰআন তাফসীর'; break;
-        case 'english': newTitle = 'English Quran Tafseer'; break;
-        case 'hindi': newTitle = 'हिन्दी क़ुरआन तफ़सीर'; break;
-        case 'bengali': newTitle = 'বাংলা কোরান তাফসীর'; break;
-        default: newTitle = 'Quran Tafseer';
-      }
-    } else {
-      switch (_language) {
-        case 'assamese': newTitle = 'অসমীয়া কোৰআন'; break;
-        case 'english': newTitle = 'English Quran'; break;
-        case 'hindi': newTitle = 'हिन्दी क़ुरआन'; break;
-        case 'bengali': newTitle = 'বাংলা কোরান'; break;
-        default: newTitle = 'Quran';
-      }
-    }
-    setState(() => _title = newTitle);
+  bool _matches(Surah surah) {
+    final query = _normalize(_search.text);
+    if (query.isEmpty) return true;
+    final number = int.tryParse(query);
+    return number != null
+        ? surah.id == number
+        : [
+            surah.transliteration,
+            surah.name,
+            surah.translation,
+            surah.assameseName,
+            surah.bengaliName,
+            surah.hindiName,
+          ].any((name) => _normalize(name).contains(query));
   }
 
-  String _getEmojiForCurrentView() {
-    if (_isTafseer) return '📚';
-    switch (_language) {
-      case 'assamese': return '📗';
-      case 'english': return '📕';
-      case 'hindi': return '📗';
-      case 'bengali': return '📙';
-      default: return '📖';
-    }
-  }
+  String _normalize(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r"[-’'\s]"), '').trim();
 
-  Future<void> _loadSurahs() async {
-    try {
-      String jsonFile = _isTafseer
-          ? 'assets/data/surah_list_${_language}_tafseer.json'
-          : 'assets/data/surah_list_$_language.json';
-
-      final String jsonString = await rootBundle.loadString(jsonFile);
-      final List<dynamic> jsonData = json.decode(jsonString);
-
-      if (mounted) {
-        setState(() {
-          _surahs = List<Map<String, dynamic>>.from(jsonData);
-          _filteredSurahs = _surahs;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  void _filterSurahs(String query) {
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
-      if (mounted) {
-        setState(() {
-          _isSearching = query.isNotEmpty;
-          _filteredSurahs = _surahs.where((surah) {
-            final name = surah['name'].toString().toLowerCase();
-            final num = surah['number'].toString();
-            return name.contains(query.toLowerCase()) || num.contains(query);
-          }).toList();
-        });
-      }
-    });
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
-    setState(() {
-      _filteredSurahs = _surahs;
-      _isSearching = false;
-    });
-  }
+  String _localName(Surah surah) => switch (_language) {
+    'assamese' => surah.assameseName,
+    'bengali' => surah.bengaliName,
+    'hindi' => surah.hindiName,
+    'arabic' => surah.name,
+    _ => surah.transliteration,
+  };
 
   @override
   Widget build(BuildContext context) {
-    final fontScale = Provider.of<SettingsService>(context).fontScale;
-
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFE8F5E9),
-              Color(0xFFC8E6C9),
-              Color(0xFFA5D6A7),
-              Color(0xFFDCEDC8),
-            ],
-            stops: [0.0, 0.4, 0.8, 1.0],
-          ),
-        ),
-        child: Column(
-          children: [
-            _buildAppBar(fontScale),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-              child: _buildSearchBar(fontScale),
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final settings = context.watch<SettingsService>();
+    final body = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.embedded)
+                      AppText(
+                        'The Holy Quran',
+                        style: text.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: false,
+                              label: AppText('Quran'),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: AppText('Tafseer'),
+                            ),
+                          ],
+                          selected: {_tafseer},
+                          onSelectionChanged: (value) =>
+                              setState(() => _tafseer = value.single),
+                        ),
+                        DropdownButton<String>(
+                          value: _language,
+                          borderRadius: BorderRadius.circular(14),
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() {
+                              _language = value;
+                              _load();
+                            });
+                          },
+                          items: [
+                            for (final entry in quranLanguages.entries)
+                              DropdownMenuItem(
+                                value: entry.key,
+                                child: Text(entry.value),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _search,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: context.tr('Search surah name or number'),
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: context.tr('Clear search'),
+                                onPressed: () => setState(_search.clear),
+                                icon: const Icon(Icons.close),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            _buildSearchIndicators(fontScale),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF2E7D32)))
-                  : _filteredSurahs.isEmpty
-                  ? _buildEmptyState(fontScale)
-                  : _buildSurahList(fontScale),
+            FutureBuilder<List<Surah>>(
+              future: _surahs,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return SliverToBoxAdapter(
+                    child: Center(
+                      child: OutlinedButton(
+                        onPressed: () => setState(_load),
+                        child: const AppText('Retry loading surahs'),
+                      ),
+                    ),
+                  );
+                }
+                final chapters = snapshot.requireData.where(_matches).toList();
+                if (chapters.isEmpty) {
+                  return const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Center(
+                        child: AppText('No surahs match your search.'),
+                      ),
+                    ),
+                  );
+                }
+                return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                  sliver: SliverList.builder(
+                    itemCount: chapters.length,
+                    itemBuilder: (context, index) {
+                      final surah = chapters[index];
+                      final mark = settings.getLastReadQuran(
+                        surah.id,
+                        isTafseer: _tafseer,
+                      );
+                      final name = _localName(surah);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Card(
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                            leading: CircleAvatar(
+                              backgroundColor: colors.primaryContainer,
+                              foregroundColor: colors.onPrimaryContainer,
+                              child: Text('${surah.id}'),
+                            ),
+                            title: Text(
+                              name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${surah.totalVerses} ayahs'
+                              '${mark != null ? ' · Saved at ayah ${mark['itemNumber']}' : ''}',
+                            ),
+                            trailing: _language == 'arabic'
+                                ? const Icon(Icons.chevron_right)
+                                : Text(
+                                    surah.name,
+                                    textDirection: TextDirection.rtl,
+                                    style: TextStyle(
+                                      color: colors.primary,
+                                      fontSize: 20,
+                                    ),
+                                  ),
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              '/surahDetail',
+                              arguments: {
+                                'surahNumber': surah.id,
+                                'language': _language,
+                                'isTafseer': _tafseer,
+                                'initialVerse': mark?['itemNumber'],
+                              },
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
           ],
         ),
       ),
     );
-  }
 
-  Widget _buildAppBar(double fontScale) {
-    return PreferredSize(
-      preferredSize: const Size.fromHeight(kToolbarHeight + 24),
-      child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF2E7D32), Color(0xFF388E3C)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Row(
-            children: [
-              Text(
-                _getEmojiForCurrentView(),
-                style: TextStyle(fontSize: 30 * fontScale),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  _title,
-                  style: TextStyle(
-                    fontSize: 21 * fontScale,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchBar(double fontScale) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.shade400.withOpacity(0.5),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: TextField(
-        controller: _searchController,
-        style: TextStyle(fontSize: 16.5 * fontScale, color: Colors.grey.shade900),
-        decoration: InputDecoration(
-          hintText: 'Search surah by name or number...',
-          hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 16 * fontScale),
-          prefixIcon: Icon(Icons.search, color: const Color(0xFF2E7D32), size: 26),
-          suffixIcon: _searchController.text.isNotEmpty
-              ? IconButton(
-            icon: Icon(Icons.clear, color: Colors.grey.shade600),
-            onPressed: _clearSearch,
-          )
-              : null,
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchIndicators(double fontScale) {
-    if (_searchController.text.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 6),
-      child: Row(
-        children: [
-          Text(
-            _isSearching ? 'Searching...' : '${_filteredSurahs.length} surahs found',
-            style: TextStyle(
-              color: Colors.grey.shade700,
-              fontSize: 13.5 * fontScale,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(double fontScale) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.search_off, size: 88, color: Colors.grey.shade500),
-          const SizedBox(height: 24),
-          Text(
-            'No surahs found',
-            style: TextStyle(
-              fontSize: 22 * fontScale,
-              color: Colors.grey.shade800,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Try a different search term',
-            style: TextStyle(fontSize: 15 * fontScale, color: Colors.grey.shade600),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSurahList(double fontScale) {
-    return ListView.separated(
-      controller: _scrollController,
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-      itemCount: _filteredSurahs.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final surah = _filteredSurahs[index];
-        return FadeTransition(
-          opacity: _fadeAnimation,
-          child: SurahCard(
-            key: ValueKey(surah['number']),
-            number: surah['number'],
-            name: surah['name'],
-            language: _language,
-            isTafseer: _isTafseer,
-            fontScale: fontScale,
-          ),
-        );
-      },
-    );
+    return widget.embedded
+        ? body
+        : Scaffold(
+            appBar: AppBar(title: const AppText('The Holy Quran')),
+            body: body,
+          );
   }
 }

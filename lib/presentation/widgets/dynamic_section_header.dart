@@ -1,3 +1,4 @@
+import '../../core/l10n/app_strings.dart';
 // lib/presentation/widgets/dynamic_section_header.dart
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -34,7 +35,10 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: _animationDuration);
+    _controller = AnimationController(
+      vsync: this,
+      duration: _animationDuration,
+    );
     _animation = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
   }
 
@@ -80,7 +84,10 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
         '/surahDetail',
         arguments: {
           'surahNumber': 1,
-          'language': Provider.of<SettingsService>(context, listen: false).selectedLanguage,
+          'language': Provider.of<SettingsService>(
+            context,
+            listen: false,
+          ).selectedLanguage,
           'isTafseer': false,
         },
       );
@@ -142,8 +149,11 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.auto_stories,
-                color: textColor.withOpacity(0.8), size: 32 * fs),
+            Icon(
+              Icons.auto_stories,
+              color: textColor.withOpacity(0.8),
+              size: 32 * fs,
+            ),
             const SizedBox(height: 8),
             Text(
               'Start Your Quran Journey',
@@ -174,13 +184,18 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
-                icon: const Icon(Icons.play_arrow,
-                    color: Color(0xFF2E7D32), size: 16),
-                label: const Text('Start Reading',
-                    style:
-                    TextStyle(color: Color(0xFF2E7D32), fontSize: 12)),
+                icon: const Icon(
+                  Icons.play_arrow,
+                  color: Color(0xFF2E7D32),
+                  size: 16,
+                ),
+                label: const AppText(
+                  'Start Reading',
+                  style: TextStyle(color: Color(0xFF2E7D32), fontSize: 12),
+                ),
               ),
             ),
           ],
@@ -218,8 +233,7 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
                       shape: BoxShape.circle,
                       color: textColor.withOpacity(0.2),
                     ),
-                    child:
-                    const Icon(Icons.close, size: 14, color: textColor),
+                    child: const Icon(Icons.close, size: 14, color: textColor),
                   ),
                 ),
               ],
@@ -260,13 +274,18 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
-                icon: const Icon(Icons.play_arrow,
-                    color: Color(0xFF2E7D32), size: 16),
-                label: const Text('Continue',
-                    style:
-                    TextStyle(color: Color(0xFF2E7D32), fontSize: 12)),
+                icon: const Icon(
+                  Icons.play_arrow,
+                  color: Color(0xFF2E7D32),
+                  size: 16,
+                ),
+                label: const Text(
+                  'Continue',
+                  style: TextStyle(color: Color(0xFF2E7D32), fontSize: 12),
+                ),
               ),
             ),
           ],
@@ -286,8 +305,11 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
       children: [
         Row(
           children: [
-            Icon(Icons.book_outlined,
-                color: theme.colorScheme.primary, size: 24 * widget.fontScale),
+            Icon(
+              Icons.book_outlined,
+              color: theme.colorScheme.primary,
+              size: 24 * widget.fontScale,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -305,9 +327,10 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
         ),
         const SizedBox(height: 8),
         Divider(
-            height: 1,
-            color: theme.colorScheme.onSurface.withOpacity(0.1),
-            thickness: 1),
+          height: 1,
+          color: theme.colorScheme.onSurface.withOpacity(0.1),
+          thickness: 1,
+        ),
       ],
     );
   }
@@ -330,29 +353,33 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
     );
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: paddingHorizontal, vertical: 8.0),
+      padding: EdgeInsets.symmetric(
+        horizontal: paddingHorizontal,
+        vertical: 8.0,
+      ),
       child: ListenableBuilder(
         listenable: _animation,
         builder: (context, child) {
-          final double titleShrinkFactor =
-              ReverseAnimation(_animation).value;
+          final double titleShrinkFactor = ReverseAnimation(_animation).value;
           final double currentTitleWidth = titleMaxWidth * titleShrinkFactor;
-          final double maxRowWidth =
-              screenWidth - (paddingHorizontal * 2);
-          final double targetExpandedWidth =
-              maxRowWidth - currentTitleWidth;
+          final double maxRowWidth = screenWidth - (paddingHorizontal * 2);
+          final double targetExpandedWidth = maxRowWidth - currentTitleWidth;
           final double currentIslandWidth = Tween<double>(
             begin: collapsedIslandWidth,
             end: targetExpandedWidth,
           ).evaluate(_animation);
-          final double finalIslandWidth =
-          max(collapsedIslandWidth, currentIslandWidth);
-          final double currentHeight =
-          Tween<double>(begin: _collapsedHeight, end: _expandedHeight)
-              .evaluate(_animation);
-          final double currentRadius =
-          Tween<double>(begin: _collapsedHeight / 2, end: 20.0)
-              .evaluate(_animation);
+          final double finalIslandWidth = max(
+            collapsedIslandWidth,
+            currentIslandWidth,
+          );
+          final double currentHeight = Tween<double>(
+            begin: _collapsedHeight,
+            end: _expandedHeight,
+          ).evaluate(_animation);
+          final double currentRadius = Tween<double>(
+            begin: _collapsedHeight / 2,
+            end: 20.0,
+          ).evaluate(_animation);
 
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -387,8 +414,9 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
                     borderRadius: BorderRadius.circular(currentRadius),
                     boxShadow: [
                       BoxShadow(
-                        color: theme.colorScheme.primary
-                            .withOpacity(_animation.value * 0.4),
+                        color: theme.colorScheme.primary.withOpacity(
+                          _animation.value * 0.4,
+                        ),
                         blurRadius: 12 * _animation.value,
                         offset: const Offset(0, 4),
                       ),
@@ -398,13 +426,13 @@ class _DynamicSectionHeaderState extends State<DynamicSectionHeader>
                     duration: const Duration(milliseconds: 250),
                     child: _isExpanded
                         ? KeyedSubtree(
-                      key: const ValueKey('expanded'),
-                      child: _buildExpandedContent(finalIslandWidth),
-                    )
+                            key: const ValueKey('expanded'),
+                            child: _buildExpandedContent(finalIslandWidth),
+                          )
                         : KeyedSubtree(
-                      key: const ValueKey('collapsed'),
-                      child: _buildCollapsedContent(),
-                    ),
+                            key: const ValueKey('collapsed'),
+                            child: _buildCollapsedContent(),
+                          ),
                   ),
                 ),
               ),

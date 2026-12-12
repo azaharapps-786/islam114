@@ -1,3 +1,4 @@
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 
 class DictionarySettingsDialog extends StatefulWidget {
@@ -9,7 +10,8 @@ class DictionarySettingsDialog extends StatefulWidget {
   final Function(bool) onDarkModeChanged;
   final Function(String) onReadingModeChanged;
   final Function(String) onLanguageChanged;
-  final VoidCallback onResetLanguageDialog; // Keep this for compatibility but we won't use it
+  final VoidCallback
+  onResetLanguageDialog; // Keep this for compatibility but we won't use it
 
   const DictionarySettingsDialog({
     super.key,
@@ -25,7 +27,8 @@ class DictionarySettingsDialog extends StatefulWidget {
   });
 
   @override
-  State<DictionarySettingsDialog> createState() => _DictionarySettingsDialogState();
+  State<DictionarySettingsDialog> createState() =>
+      _DictionarySettingsDialogState();
 }
 
 class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
@@ -48,17 +51,14 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
     final theme = Theme.of(context);
 
     return AlertDialog(
-      title: const Text('Dictionary Settings'),
+      title: const AppText('Dictionary Settings'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Font Size
-            Text(
-              'Font Size',
-              style: theme.textTheme.titleMedium,
-            ),
+            AppText('Font Size', style: theme.textTheme.titleMedium),
             Row(
               children: [
                 const Icon(Icons.text_fields, size: 20),
@@ -66,8 +66,8 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
                   child: Slider(
                     value: _fontScale,
                     min: 0.8,
-                    max: 1.4,
-                    divisions: 6,
+                    max: 1.6,
+                    divisions: 8,
                     onChanged: (value) {
                       setState(() {
                         _fontScale = value;
@@ -86,12 +86,9 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
             const SizedBox(height: 16),
 
             // Reading Mode
-            Text(
-              'Reading Mode',
-              style: theme.textTheme.titleMedium,
-            ),
+            AppText('Reading Mode', style: theme.textTheme.titleMedium),
             RadioListTile<String>(
-              title: const Text('Standard'),
+              title: const AppText('Standard'),
               value: 'standard',
               groupValue: _readingMode,
               onChanged: (value) {
@@ -102,7 +99,7 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
               },
             ),
             RadioListTile<String>(
-              title: const Text('Comfort'),
+              title: const AppText('Comfort'),
               value: 'comfort',
               groupValue: _readingMode,
               onChanged: (value) {
@@ -113,7 +110,7 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
               },
             ),
             RadioListTile<String>(
-              title: const Text('Focused'),
+              title: const AppText('Focused'),
               value: 'focused',
               groupValue: _readingMode,
               onChanged: (value) {
@@ -126,12 +123,9 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
             const SizedBox(height: 16),
 
             // Dictionary Language
-            Text(
-              'Dictionary Language',
-              style: theme.textTheme.titleMedium,
-            ),
+            AppText('Dictionary Language', style: theme.textTheme.titleMedium),
             RadioListTile<String>(
-              title: const Text('English'),
+              title: const AppText('English'),
               value: 'english',
               groupValue: _selectedLanguage,
               onChanged: (value) {
@@ -142,22 +136,22 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
               },
             ),
             RadioListTile<String>(
-              title: const Text('Assamese (Coming Soon)'),
+              title: const AppText('Assamese'),
               value: 'assamese',
               groupValue: _selectedLanguage,
-              onChanged: null, // Disabled - no callback
-              activeColor: Colors.grey, // Greyed out when disabled
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _selectedLanguage = value);
+                widget.onLanguageChanged(value);
+              },
             ),
             const SizedBox(height: 16),
 
             // Dark Mode
-            Text(
-              'Appearance',
-              style: theme.textTheme.titleMedium,
-            ),
+            AppText('Appearance', style: theme.textTheme.titleMedium),
             SwitchListTile(
-              title: const Text('Dark Mode'),
-              subtitle: const Text('Apply dark theme to dictionary only'),
+              title: const AppText('Dark Mode'),
+              subtitle: const AppText('Apply dark theme to dictionary only'),
               value: _isDarkMode,
               onChanged: (value) {
                 setState(() {
@@ -174,7 +168,7 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
           onPressed: () {
             Navigator.of(context).pop();
           },
-          child: const Text('OK'),
+          child: const AppText('OK'),
         ),
       ],
     );

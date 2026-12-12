@@ -1,13 +1,21 @@
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 
-import 'package:islam114/main.dart';
+import '../../core/enums/calculation_method.dart';
 import '../../core/providers/prayer_times_provider.dart';
 import '../../core/services/settings_service.dart';
-import '../widgets/prayer_time_card.dart';
-import '../widgets/location_dialog.dart';
 import '../widgets/azan_settings_dialog.dart';
+import '../widgets/location_dialog.dart';
+
+const _methodLabels = {
+  CalculationMethod.ummAlQura: 'Umm al-Qura, Makkah',
+  CalculationMethod.muslimWorldLeague: 'Muslim World League',
+  CalculationMethod.karachi: 'University of Islamic Sciences, Karachi',
+  CalculationMethod.northAmerica: 'Islamic Society of North America',
+  CalculationMethod.egyptian: 'Egyptian General Authority of Survey',
+  CalculationMethod.tehran: 'University of Tehran',
+};
 
 class NamazTimesPage extends StatefulWidget {
   const NamazTimesPage({super.key});
@@ -16,302 +24,235 @@ class NamazTimesPage extends StatefulWidget {
   State<NamazTimesPage> createState() => _NamazTimesPageState();
 }
 
-class _NamazTimesPageState extends State<NamazTimesPage>
-    with TickerProviderStateMixin, RouteAware, WidgetsBindingObserver {
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-  int _animationKey = 0;
-
+class _NamazTimesPageState extends State<NamazTimesPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-
-    // Performance: 800ms is good, but easeOut is less taxing than easeInOut for hardware
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
-    _fadeAnimation = CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeOut,
-    );
-
-    _restartAnimation();
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context.read<PrayerTimesProvider>().initialize();
+        context.read<PrayerTimesProvider>().initialize(
+          context.read<SettingsService>().calculationMethod,
+        );
       }
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute is PageRoute) {
-      routeObserver.subscribe(this, modalRoute as PageRoute<dynamic>);
+  Future<void> _manualLocation(PrayerTimesProvider provider) async {
+    final position = await chooseCoordinates(context);
+    if (mounted && position != null) {
+      await provider.updateLocation(position.latitude, position.longitude);
     }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.resumed) {
-      _restartAnimation();
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _animationController.dispose();
-    routeObserver.unsubscribe(this);
-    super.dispose();
-  }
-
-  void _restartAnimation() {
-    if (_animationController.isAnimating) return; // Prevent overlapping
-    _animationController.reset();
-    _animationController.forward();
-    if (mounted) {
-      setState(() {
-        _animationKey++;
-      });
-    }
-  }
-
-  @override
-  void didPopNext() {
-    _restartAnimation();
   }
 
   @override
   Widget build(BuildContext context) {
-    final double fontScale = context.watch<SettingsService>().fontScale;
+    final provider = context.watch<PrayerTimesProvider>();
+    final settings = context.watch<SettingsService>();
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final date = provider.currentDate;
+    final today = provider.today;
+    final first = DateTime(today.year, today.month, today.day - 7);
+    final last = DateTime(today.year, today.month, today.day + 7);
+    final times = provider.prayerTimes;
+    final next = provider.nextPrayer;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Namaz Times'),
-        backgroundColor: theme.colorScheme.primary,
-        foregroundColor: Colors.white,
-        elevation: 4,
+        title: const AppText('Prayer times'),
+        actions: [
+          IconButton(
+            tooltip: context.tr('Azan alarms'),
+            icon: const Icon(Icons.alarm),
+            onPressed: () => Navigator.pushNamed(context, '/azanAlarms'),
+          ),
+          IconButton(
+            tooltip: context.tr('Azan audio settings'),
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => const AzanSettingsDialog(),
+            ),
+          ),
+          IconButton(
+            tooltip: context.tr('Refresh prayer times'),
+            icon: const Icon(Icons.refresh),
+            onPressed: provider.currentLocation == null || provider.isLoading
+                ? null
+                : provider.refreshPrayerTimes,
+          ),
+        ],
       ),
-      body: Consumer<PrayerTimesProvider>(
-        builder: (context, provider, child) {
-          if (provider.errorMessage != null) {
-            return FadeTransition(
-              opacity: _fadeAnimation,
-              child: _buildErrorState(provider, fontScale, theme),
-            );
-          }
-
-          if (provider.isLoading && provider.prayerTimes.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          return FadeTransition(
-            opacity: _fadeAnimation,
-            child: RefreshIndicator(
-              onRefresh: () async => await provider.refreshPrayerTimes(),
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: Column(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        provider.locationName.isEmpty
+                            ? context.tr('Set a location')
+                            : provider.locationName,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (provider.timeZoneName.isNotEmpty)
+                        Text(
+                          provider.timeZoneName,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: provider.isLoading
+                                ? null
+                                : provider.refreshRegion,
+                            icon: const Icon(Icons.my_location),
+                            label: const AppText('Use my location'),
+                          ),
+                          TextButton(
+                            onPressed: provider.isLoading
+                                ? null
+                                : () => _manualLocation(provider),
+                            child: const AppText('Enter coordinates'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (provider.currentLocation != null)
+                Row(
                   children: [
-                    _buildHeader(context, provider, fontScale, _animationKey),
-                    _buildNextPrayer(context, provider, fontScale, _animationKey),
-                    _buildPrayerTimesList(context, provider, fontScale, _animationKey),
-                    _buildFooter(context, provider, fontScale, _animationKey),
+                    IconButton(
+                      tooltip: context.tr('Previous day'),
+                      onPressed: provider.isLoading || !date.isAfter(first)
+                          ? null
+                          : () => provider.changeDate(
+                              DateTime(date.year, date.month, date.day - 1),
+                            ),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Expanded(
+                      child: Text(
+                        MaterialLocalizations.of(context).formatFullDate(date),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: context.tr('Next day'),
+                      onPressed: provider.isLoading || !date.isBefore(last)
+                          ? null
+                          : () => provider.changeDate(
+                              DateTime(date.year, date.month, date.day + 1),
+                            ),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                ),
+              if (provider.isLoading)
+                LinearProgressIndicator(
+                  semanticsLabel: context.tr('Loading prayer times'),
+                ),
+              if (provider.errorMessage case final error?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: AppText(error, style: TextStyle(color: colors.error)),
+                ),
+              if (next != null)
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: AppText(
+                    provider.nextIsTomorrow
+                        ? 'Next prayer: {name} at {time} tomorrow'
+                        : 'Next prayer: {name} at {time}',
+                    values: {
+                      'name': context.tr(next.name),
+                      'time': _clock(context, next.time, settings.prayer24Hour),
+                    },
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              for (final time in times)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Card(
+                    child: ListTile(
+                      title: AppText(time.name),
+                      trailing: Text(
+                        _clock(context, time.time, settings.prayer24Hour),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 9),
+              Card(
+                child: ExpansionTile(
+                  title: const AppText('Prayer calculation'),
+                  subtitle: Text(_methodLabels[settings.calculationMethod]!),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  children: [
+                    DropdownButton<CalculationMethod>(
+                      isExpanded: true,
+                      value: settings.calculationMethod,
+                      onChanged: provider.isLoading
+                          ? null
+                          : (method) {
+                              if (method == null) return;
+                              settings.setCalculationMethod(method);
+                              provider.changeMethod(method);
+                            },
+                      items: [
+                        for (final entry in _methodLabels.entries)
+                          DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(
+                              entry.value,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const AppText('Hanafi Asr calculation'),
+                      value: provider.hanafi,
+                      onChanged: provider.isLoading
+                          ? null
+                          : provider.changeSchool,
+                    ),
                   ],
                 ),
               ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildErrorState(PrayerTimesProvider provider, double fontScale, ThemeData theme) {
-    return Center(
-      key: ValueKey('error-$_animationKey'),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            'Error: ${provider.errorMessage}',
-            style: TextStyle(fontSize: 16 * fontScale, color: theme.colorScheme.error),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () {
-              provider.clearError();
-              provider.initialize();
-            },
-            child: const Text('Retry'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context, PrayerTimesProvider provider, double fontScale, int animationKey) {
-    final theme = Theme.of(context);
-
-    return RepaintBoundary( // Optimizes animation by caching the static content
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey('header-$animationKey'),
-        duration: const Duration(milliseconds: 600),
-        tween: Tween(begin: 0.0, end: 1.0),
-        curve: Curves.easeOutCubic,
-        builder: (context, value, child) {
-          return Opacity(
-            opacity: value,
-            child: Transform.translate(
-              offset: Offset(0, 15 * (1 - value)),
-              child: child,
-            ),
-          );
-        },
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  _buildNavButton(theme, Icons.chevron_left, () {
-                    provider.changeDate(provider.currentDate.subtract(const Duration(days: 1)));
-                  }),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Text(
-                          DateFormat('EEEE').format(provider.currentDate).toUpperCase(),
-                          style: TextStyle(fontSize: 16 * fontScale, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          DateFormat('d MMMM, yyyy').format(provider.currentDate),
-                          style: TextStyle(fontSize: 14 * fontScale, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildNavButton(theme, Icons.chevron_right, () {
-                    provider.changeDate(provider.currentDate.add(const Duration(days: 1)));
-                  }),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.location_on, size: 20 * fontScale),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      provider.locationName.isNotEmpty ? provider.locationName : 'Getting location...',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 16 * fontScale),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildActionButton(
-                      context: context,
-                      icon: Icons.edit_location,
-                      label: 'Change Location',
-                      onPressed: () => _showLocationDialog(context),
-                      theme: theme,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildActionButton(
-                      context: context,
-                      icon: provider.azanEnabled ? Icons.volume_up : Icons.volume_off,
-                      label: 'Azan Settings',
-                      onPressed: () => _showAzanSettingsDialog(context),
-                      theme: theme,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavButton(ThemeData theme, IconData icon, VoidCallback onPressed) {
-    return IconButton(
-      onPressed: onPressed,
-      icon: Icon(icon),
-      style: IconButton.styleFrom(
-        backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
-        foregroundColor: theme.colorScheme.primary,
-      ),
-    );
-  }
-
-  Widget _buildActionButton({
-    required BuildContext context,
-    required IconData icon,
-    required String label,
-    required VoidCallback onPressed,
-    required ThemeData theme,
-  }) {
-    return SizedBox(
-      height: 48,
-      child: ElevatedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 20),
-        label: Text(label, style: const TextStyle(fontSize: 13)),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: theme.colorScheme.primary,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNextPrayer(BuildContext context, PrayerTimesProvider provider, double fontScale, int animationKey) {
-    final theme = Theme.of(context);
-    if (provider.nextPrayer == null) return const SizedBox.shrink();
-
-    return RepaintBoundary(
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey('next-p-$animationKey'),
-        duration: const Duration(milliseconds: 600),
-        tween: Tween(begin: 0.0, end: 1.0),
-        builder: (context, value, child) {
-          return Transform.scale(scale: 0.95 + (0.05 * value), child: Opacity(opacity: value, child: child));
-        },
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: theme.colorScheme.primary.withOpacity(0.3)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.access_time, color: theme.colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Next Prayer: ${provider.nextPrayer!.name} at ${_formatTime(provider.nextPrayer!.time)}',
-                  style: TextStyle(fontSize: 17 * fontScale, fontWeight: FontWeight.bold, color: theme.colorScheme.primary),
+              const SizedBox(height: 10),
+              Text(
+                'Times are calculated by AlAdhan for the selected location. For congregational prayer, check your local mosque’s timetable.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -320,124 +261,16 @@ class _NamazTimesPageState extends State<NamazTimesPage>
       ),
     );
   }
+}
 
-  Widget _buildPrayerTimesList(BuildContext context, PrayerTimesProvider provider, double fontScale, int animationKey) {
-    if (provider.prayerTimes.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      margin: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Prayer Times', style: TextStyle(fontSize: 18 * fontScale, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          ListView.builder(
-            key: ValueKey('list-$animationKey'),
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: provider.prayerTimes.length,
-            itemBuilder: (context, index) {
-              final prayerTime = provider.prayerTimes[index];
-              return RepaintBoundary(
-                child: TweenAnimationBuilder<double>(
-                  key: ValueKey('item-$index-$animationKey'),
-                  duration: Duration(milliseconds: 400 + (index * 60)),
-                  tween: Tween(begin: 0.0, end: 1.0),
-                  curve: Curves.easeOut,
-                  builder: (context, value, child) {
-                    return Opacity(
-                      opacity: value,
-                      child: Transform.translate(offset: Offset(0, 10 * (1 - value)), child: child),
-                    );
-                  },
-                  child: PrayerTimeCard(
-                    prayerTime: prayerTime,
-                    fontScale: fontScale,
-                    azanEnabledForPrayer: provider.prayerAzanEnabled[prayerTime.name] ?? false,
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFooter(BuildContext context, PrayerTimesProvider provider, double fontScale, int animationKey) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildFooterButton(
-              label: provider.isLoading ? 'Loading...' : 'Refresh Time',
-              icon: provider.isLoading ? null : Icons.refresh,
-              onPressed: () => provider.refreshPrayerTimes(),
-              theme: theme,
-              isLoading: provider.isLoading,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _buildFooterButton(
-              label: 'Refresh Region',
-              icon: Icons.location_searching,
-              onPressed: () => provider.refreshRegion(),
-              theme: theme,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFooterButton({
-    required String label,
-    required IconData? icon,
-    required VoidCallback onPressed,
-    required ThemeData theme,
-    bool isLoading = false,
-  }) {
-    return SizedBox(
-      height: 48,
-      child: ElevatedButton.icon(
-        onPressed: isLoading ? null : onPressed,
-        icon: isLoading
-            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-            : Icon(icon, size: 20),
-        label: Text(label, style: const TextStyle(fontSize: 13)),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: theme.colorScheme.primary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-    );
-  }
-
-  void _showLocationDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) => LocationDialog(
-        onLocationSelected: (lat, lon) => context.read<PrayerTimesProvider>().updateLocation(lat, lon),
-      ),
-    );
-  }
-
-  void _showAzanSettingsDialog(BuildContext context) {
-    showDialog(context: context, builder: (context) => const AzanSettingsDialog());
-  }
-
-  String _formatTime(String time24) {
-    try {
-      final parts = time24.split(':');
-      final hour = int.parse(parts[0]);
-      final minute = parts[1];
-      final hour12 = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
-      final ampm = hour >= 12 ? 'PM' : 'AM';
-      return '$hour12:$minute $ampm';
-    } catch (_) { return time24; }
-  }
+String _clock(BuildContext context, String raw, bool use24Hour) {
+  final match = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(raw);
+  if (match == null) return raw;
+  final value = TimeOfDay(
+    hour: int.parse(match[1]!),
+    minute: int.parse(match[2]!),
+  );
+  return MaterialLocalizations.of(
+    context,
+  ).formatTimeOfDay(value, alwaysUse24HourFormat: use24Hour);
 }

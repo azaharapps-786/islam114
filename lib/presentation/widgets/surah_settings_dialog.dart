@@ -1,229 +1,104 @@
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/services/settings_service.dart';
+import '../../data/services/quran_repository.dart';
 
-class SurahSettingsDialog extends StatefulWidget {
-  final String language;
-  final bool isTafseerMode;
-
+class SurahSettingsDialog extends StatelessWidget {
   const SurahSettingsDialog({
     super.key,
     required this.language,
     required this.isTafseerMode,
   });
 
-  @override
-  State<SurahSettingsDialog> createState() => _SurahSettingsDialogState();
-}
-
-class _SurahSettingsDialogState extends State<SurahSettingsDialog> {
-  late SurahDisplaySettings _currentSettings;
-
-  static const List<String> _languages = ['arabic', 'english', 'hindi', 'assamese', 'bengali'];
-
-  @override
-  void initState() {
-    super.initState();
-    final settingsService = Provider.of<SettingsService>(context, listen: false);
-    _currentSettings = settingsService.surahDisplaySettings[widget.language] ??
-        SurahDisplaySettings.defaultFor(widget.language);
-  }
-
-  void _updateSettings() {
-    final settingsService = Provider.of<SettingsService>(context, listen: false);
-    settingsService.updateSurahDisplaySettings(widget.language, _currentSettings);
-  }
-
-  void _toggleArabic(bool value) {
-    setState(() => _currentSettings = _currentSettings.copyWith(showArabic: value));
-    _updateSettings();
-  }
-
-  void _toggleTranslation(String lang, bool value) {
-    setState(() {
-      if (lang == widget.language) {
-        _currentSettings = _currentSettings.copyWith(showTranslation: value);
-      } else {
-        final updated = Map<String, bool>.from(_currentSettings.additionalTranslations);
-        updated[lang] = value;
-        _currentSettings = _currentSettings.copyWith(additionalTranslations: updated);
-      }
-    });
-    _updateSettings();
-  }
-
-  void _toggleTransliteration(String lang, bool value) {
-    setState(() {
-      if (lang == widget.language) {
-        _currentSettings = _currentSettings.copyWith(showTransliteration: value);
-      } else {
-        final updated = Map<String, bool>.from(_currentSettings.additionalTransliterations);
-        updated[lang] = value;
-        _currentSettings = _currentSettings.copyWith(additionalTransliterations: updated);
-      }
-    });
-    _updateSettings();
-  }
-
-  void _toggleTafseer(String lang, bool value) {
-    setState(() {
-      if (lang == widget.language) {
-        _currentSettings = _currentSettings.copyWith(showTafseer: value);
-      } else {
-        final updated = Map<String, bool>.from(_currentSettings.additionalTafseers);
-        updated[lang] = value;
-        _currentSettings = _currentSettings.copyWith(additionalTafseers: updated);
-      }
-    });
-    _updateSettings();
-  }
-
-  bool _isTranslationEnabled(String lang) =>
-      lang == widget.language ? _currentSettings.showTranslation : _currentSettings.additionalTranslations[lang] ?? false;
-
-  bool _isTransliterationEnabled(String lang) =>
-      lang == widget.language ? _currentSettings.showTransliteration : _currentSettings.additionalTransliterations[lang] ?? false;
-
-  bool _isTafseerEnabled(String lang) =>
-      lang == widget.language ? _currentSettings.showTafseer : _currentSettings.additionalTafseers[lang] ?? false;
-
-  String _capitalize(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-
-  Widget _buildSectionTitle(String title, double fontScale) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8), // Further reduced vertical padding
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 18 * fontScale,
-          fontWeight: FontWeight.bold,
-          color: Theme.of(context).primaryColor,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSwitch(String title, bool value, void Function(bool) onChanged, {bool isPrimary = false}) {
-    return SwitchListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0), // No vertical padding
-      dense: true, // Make the tile more compact
-      title: Row(
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 15, // Slightly smaller font
-              fontWeight: isPrimary ? FontWeight.bold : FontWeight.normal,
-              color: isPrimary ? Theme.of(context).primaryColor : null,
-            ),
-          ),
-          if (isPrimary) ...[
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1), // Smaller padding
-              decoration: BoxDecoration(
-                color: Theme.of(context).primaryColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(3),
-              ),
-              child: Text(
-                'Primary',
-                style: TextStyle(
-                  fontSize: 10, // Smaller font
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).primaryColor,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-      value: value,
-      onChanged: onChanged,
-    );
-  }
+  final String language;
+  final bool isTafseerMode;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final settingsService = Provider.of<SettingsService>(context);
-    final double fontScale = settingsService.fontScale;
+    final service = context.watch<SettingsService>();
+    final display = service.getSurahDisplaySettings(language, isTafseerMode);
+    void update(SurahDisplaySettings settings) {
+      if (isTafseerMode) {
+        service.updateTafseerDisplaySettings(language, settings);
+      } else {
+        service.updateSurahDisplaySettings(language, settings);
+      }
+    }
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: theme.cardColor,
-      contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 8), // Reduced bottom padding
-      title: Center(
-        child: Text(
-          'Display Settings',
-          style: TextStyle(fontSize: 22 * fontScale, fontWeight: FontWeight.bold),
-        ),
-      ),
+      title: const AppText('Reading settings'),
+      scrollable: true,
       content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Arabic Text Section
-              _buildSectionTitle('Arabic Text', fontScale),
-              _buildSwitch(
-                'Show Arabic Text',
-                _currentSettings.showArabic,
-                _toggleArabic,
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const AppText('Arabic text'),
+              value: display.showArabic,
+              onChanged: (value) => update(display.copyWith(showArabic: value)),
+            ),
+            if (language != 'arabic')
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const AppText('Translation'),
+                subtitle: Text(quranLanguages[language]!),
+                value: display.showTranslation,
+                onChanged: (value) =>
+                    update(display.copyWith(showTranslation: value)),
               ),
-
-              const Divider(height: 4), // Further reduced height
-
-              // Translations Section
-              _buildSectionTitle('Translations', fontScale),
-              ..._languages.where((l) => l != 'arabic').map((lang) {
-                final bool isPrimary = lang == widget.language;
-                return _buildSwitch(
-                  _capitalize(lang),
-                  _isTranslationEnabled(lang),
-                      (bool newValue) => _toggleTranslation(lang, newValue),
-                  isPrimary: isPrimary,
-                );
-              }),
-
-              const Divider(height: 4), // Further reduced height
-
-              // Transliterations Section
-              _buildSectionTitle('Transliterations', fontScale),
-              ..._languages.where((l) => l != 'arabic').map((lang) {
-                final bool isPrimary = lang == widget.language;
-                return _buildSwitch(
-                  _capitalize(lang),
-                  _isTransliterationEnabled(lang),
-                      (bool newValue) => _toggleTransliteration(lang, newValue),
-                  isPrimary: isPrimary,
-                );
-              }),
-
-              // Tafseer Section (only when in Tafseer mode)
-              if (widget.isTafseerMode) ...[
-                const Divider(height: 4), // Further reduced height
-                _buildSectionTitle('Tafseer', fontScale),
-                ..._languages.map((lang) {
-                  final bool isPrimary = lang == widget.language;
-                  return _buildSwitch(
-                    _capitalize(lang),
-                    _isTafseerEnabled(lang),
-                        (bool newValue) => _toggleTafseer(lang, newValue),
-                    isPrimary: isPrimary,
-                  );
-                }),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const AppText('Latin transliteration'),
+              value:
+                  display.showTransliteration ||
+                  display.additionalTransliterations['english'] == true,
+              onChanged: (value) => update(
+                display.copyWith(
+                  showTransliteration: value,
+                  additionalTransliterations: {},
+                ),
+              ),
+            ),
+            if (isTafseerMode)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const AppText('Tafseer'),
+                value: display.showTafseer,
+                onChanged: (value) =>
+                    update(display.copyWith(showTafseer: value)),
+              ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const AppText('Additional translations'),
+              children: [
+                for (final item in quranLanguages.entries)
+                  if (item.key != 'arabic' && item.key != language)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(item.value),
+                      value: display.additionalTranslations[item.key] == true,
+                      onChanged: (value) => update(
+                        display.copyWith(
+                          additionalTranslations: {
+                            ...display.additionalTranslations,
+                            item.key: value,
+                          },
+                        ),
+                      ),
+                    ),
               ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text('Close', style: TextStyle(fontSize: 16 * fontScale)),
+          child: const AppText('Done'),
         ),
       ],
     );

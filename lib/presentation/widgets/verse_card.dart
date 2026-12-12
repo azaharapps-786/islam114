@@ -1,3 +1,4 @@
+import '../../core/l10n/app_strings.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -48,7 +49,8 @@ class VerseCard extends StatefulWidget {
   State<VerseCard> createState() => _VerseCardState();
 }
 
-class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMixin {
+class _VerseCardState extends State<VerseCard>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
   bool _isExpanded = false;
@@ -69,9 +71,10 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
       duration: const Duration(milliseconds: 100),
       vsync: this,
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.98,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAdditionalDataIfNeeded();
@@ -95,11 +98,22 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
   }
 
   Future<void> _loadAdditionalDataIfNeeded() async {
-    final settingsService = Provider.of<SettingsService>(context, listen: false);
-    final displaySettings = settingsService.getSurahDisplaySettings(widget.language, widget.isTafseer);
+    final settingsService = Provider.of<SettingsService>(
+      context,
+      listen: false,
+    );
+    final displaySettings = settingsService.getSurahDisplaySettings(
+      widget.language,
+      widget.isTafseer,
+    );
 
-    bool needTranslations = displaySettings.additionalTranslations.values.any((v) => v);
-    bool needTransliterations = displaySettings.additionalTransliterations.values.any((v) => v);
+    bool needTranslations = displaySettings.additionalTranslations.values.any(
+      (v) => v,
+    );
+    bool needTransliterations = displaySettings
+        .additionalTransliterations
+        .values
+        .any((v) => v);
 
     if (!needTranslations && !needTransliterations) return;
 
@@ -120,7 +134,9 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
             newTranslations[lang] = verseText;
           }
         } else {
-          final String jsonString = await rootBundle.loadString('assets/data/quran_$lang.json');
+          final String jsonString = await rootBundle.loadString(
+            'assets/data/quran_$lang.json',
+          );
           final dynamic rawJson = json.decode(jsonString);
           widget.cachedData['translation_$lang'] = rawJson;
 
@@ -141,9 +157,11 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
       try {
         if (lang == 'english') {
           if (widget.cachedData.containsKey('transliteration')) {
-            final List<dynamic> transData = widget.cachedData['transliteration'];
+            final List<dynamic> transData =
+                widget.cachedData['transliteration'];
             final verseData = transData.firstWhere(
-                  (v) => (v['surah_no'] as num?)?.toInt() == widget.surahNumber &&
+              (v) =>
+                  (v['surah_no'] as num?)?.toInt() == widget.surahNumber &&
                   (v['verse_no'] as num?)?.toInt() == widget.verseNumber,
               orElse: () => null,
             );
@@ -171,22 +189,25 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
     String? verseText;
 
     if (rawJson is List) {
-      if (rawJson.isNotEmpty && (rawJson[0].containsKey('sura') || rawJson[0].containsKey('surah'))) {
+      if (rawJson.isNotEmpty &&
+          (rawJson[0].containsKey('sura') || rawJson[0].containsKey('surah'))) {
         final verseData = rawJson.firstWhere(
-              (v) => ((v['sura'] ?? v['surah']) as num?)?.toInt() == widget.surahNumber &&
+          (v) =>
+              ((v['sura'] ?? v['surah']) as num?)?.toInt() ==
+                  widget.surahNumber &&
               (v['aya'] as num?)?.toInt() == widget.verseNumber,
           orElse: () => null,
         );
         verseText = verseData?['translation'] ?? '';
       } else if (rawJson.isNotEmpty && rawJson[0].containsKey('verses')) {
         final surahData = rawJson.firstWhere(
-              (s) => (s['id'] as num?)?.toInt() == widget.surahNumber,
+          (s) => (s['id'] as num?)?.toInt() == widget.surahNumber,
           orElse: () => null,
         );
         if (surahData != null) {
           final versesList = surahData['verses'] as List?;
           final verseData = versesList?.firstWhere(
-                (v) => (v['id'] as num?)?.toInt() == widget.verseNumber,
+            (v) => (v['id'] as num?)?.toInt() == widget.verseNumber,
             orElse: () => null,
           );
           verseText = verseData?['translation'] ?? verseData?['text'] ?? '';
@@ -218,10 +239,13 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
 
     if (isCurrentlyMarked) {
       // UNMARK
-      settings.clearLastReadQuran(widget.surahNumber, isTafseer: widget.isTafseer);
+      settings.clearLastReadQuran(
+        widget.surahNumber,
+        isTafseer: widget.isTafseer,
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Last read mark removed'),
+          content: AppText('Last read mark removed'),
           duration: Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
@@ -231,13 +255,18 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
       settings.markQuranLastRead(
         surahNumber: widget.surahNumber,
         verseNumber: widget.verseNumber,
-        surahName: widget.surahName.isNotEmpty ? widget.surahName : 'Surah ${widget.surahNumber}',
+        surahName: widget.surahName.isNotEmpty
+            ? widget.surahName
+            : 'Surah ${widget.surahNumber}',
         language: widget.language,
         isTafseer: widget.isTafseer,
       );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Marked verse ${widget.verseNumber} as last read'),
+          content: AppText(
+            'Marked verse {verse} as last read',
+            values: {'verse': widget.verseNumber},
+          ),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
@@ -256,7 +285,10 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
 
     return Consumer<SettingsService>(
       builder: (context, settingsService, child) {
-        final displaySettings = settingsService.getSurahDisplaySettings(widget.language, widget.isTafseer);
+        final displaySettings = settingsService.getSurahDisplaySettings(
+          widget.language,
+          widget.isTafseer,
+        );
         final bool tafseerExpanded = widget.isTafseer ? true : _isExpanded;
 
         final bool isLastRead = settingsService.isQuranVerseLastRead(
@@ -265,7 +297,10 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
           isTafseer: widget.isTafseer,
         );
         final lastReadData = isLastRead
-            ? settingsService.getLastReadQuran(widget.surahNumber, isTafseer: widget.isTafseer)
+            ? settingsService.getLastReadQuran(
+                widget.surahNumber,
+                isTafseer: widget.isTafseer,
+              )
             : null;
 
         return AnimatedBuilder(
@@ -285,7 +320,10 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12.0),
                     side: _isHighlighted
-                        ? const BorderSide(color: _highlightBorderColor, width: 2.0)
+                        ? const BorderSide(
+                            color: _highlightBorderColor,
+                            width: 2.0,
+                          )
                         : BorderSide.none,
                   ),
                   child: Column(
@@ -293,9 +331,15 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                     children: [
                       if (isLastRead && lastReadData != null)
                         Padding(
-                          padding: const EdgeInsets.only(left: 16, right: 16, top: 16),
+                          padding: const EdgeInsets.only(
+                            left: 16,
+                            right: 16,
+                            top: 16,
+                          ),
                           child: LastReadIndicator(
-                            itemName: lastReadData['itemName'] ?? 'Surah ${widget.surahNumber}',
+                            itemName:
+                                lastReadData['itemName'] ??
+                                'Surah ${widget.surahNumber}',
                             itemNumber: widget.verseNumber,
                             timestamp: lastReadData['timestamp'] ?? 0,
                             fontScale: widget.fontScale,
@@ -311,11 +355,16 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                             Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: _isHighlighted
                                         ? _highlightBorderColor.withOpacity(0.3)
-                                        : theme.colorScheme.primary.withOpacity(0.1),
+                                        : theme.colorScheme.primary.withOpacity(
+                                            0.1,
+                                          ),
                                     borderRadius: BorderRadius.circular(8.0),
                                   ),
                                   child: Text(
@@ -323,7 +372,9 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                                     style: TextStyle(
                                       fontSize: 14 * widget.fontScale,
                                       fontWeight: FontWeight.bold,
-                                      color: _isHighlighted ? _highlightBorderColor : theme.colorScheme.primary,
+                                      color: _isHighlighted
+                                          ? _highlightBorderColor
+                                          : theme.colorScheme.primary,
                                     ),
                                   ),
                                 ),
@@ -342,28 +393,48 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                                   ),
                                 IconButton(
                                   icon: Icon(
-                                    widget.isBookmarked ? Icons.star : Icons.star_border,
+                                    widget.isBookmarked
+                                        ? Icons.star
+                                        : Icons.star_border,
                                     color: widget.isBookmarked
                                         ? Colors.amber
-                                        : theme.colorScheme.onSurface.withOpacity(0.6),
+                                        : theme.colorScheme.onSurface
+                                              .withOpacity(0.6),
                                   ),
                                   onPressed: widget.onBookmark,
                                 ),
                                 PopupMenuButton<String>(
-                                  icon: Icon(Icons.more_vert, color: theme.colorScheme.onSurface.withOpacity(0.6)),
+                                  icon: Icon(
+                                    Icons.more_vert,
+                                    color: theme.colorScheme.onSurface
+                                        .withOpacity(0.6),
+                                  ),
                                   onSelected: (value) {
                                     if (value == 'share') widget.onShare();
                                     if (value == 'copy') widget.onCopy();
-                                    if (value == 'mark_last_read') _toggleMarkAsLastRead();
+                                    if (value == 'mark_last_read')
+                                      _toggleMarkAsLastRead();
                                   },
                                   itemBuilder: (context) => [
                                     const PopupMenuItem(
                                       value: 'share',
-                                      child: Row(children: [Icon(Icons.share, size: 20), SizedBox(width: 8), Text('Share')]),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.share, size: 20),
+                                          SizedBox(width: 8),
+                                          AppText('Share'),
+                                        ],
+                                      ),
                                     ),
                                     const PopupMenuItem(
                                       value: 'copy',
-                                      child: Row(children: [Icon(Icons.copy, size: 20), SizedBox(width: 8), Text('Copy')]),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.copy, size: 20),
+                                          SizedBox(width: 8),
+                                          AppText('Copy'),
+                                        ],
+                                      ),
                                     ),
                                     const PopupMenuDivider(),
                                     PopupMenuItem(
@@ -373,14 +444,22 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                                           Icon(
                                             Icons.bookmark_add_rounded,
                                             size: 20,
-                                            color: isLastRead ? Colors.red : Colors.blue,
+                                            color: isLastRead
+                                                ? Colors.red
+                                                : Colors.blue,
                                           ),
                                           const SizedBox(width: 8),
                                           Text(
-                                            isLastRead ? 'Unmark as Last Read' : 'Mark as Last Read',
+                                            isLastRead
+                                                ? 'Unmark as Last Read'
+                                                : 'Mark as Last Read',
                                             style: TextStyle(
-                                              color: isLastRead ? Colors.red : null,
-                                              fontWeight: isLastRead ? FontWeight.w600 : null,
+                                              color: isLastRead
+                                                  ? Colors.red
+                                                  : null,
+                                              fontWeight: isLastRead
+                                                  ? FontWeight.w600
+                                                  : null,
                                             ),
                                           ),
                                         ],
@@ -392,7 +471,8 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                             ),
                             const SizedBox(height: 12),
 
-                            if (displaySettings.showArabic && widget.arabic.isNotEmpty) ...[
+                            if (displaySettings.showArabic &&
+                                widget.arabic.isNotEmpty) ...[
                               Text(
                                 widget.arabic,
                                 style: TextStyle(
@@ -407,21 +487,25 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                               const SizedBox(height: 20),
                             ],
 
-                            if (displaySettings.showTransliteration && widget.transliteration.isNotEmpty) ...[
+                            if (displaySettings.showTransliteration &&
+                                widget.transliteration.isNotEmpty) ...[
                               Text(
                                 widget.transliteration,
                                 style: TextStyle(
                                   fontSize: 18 * widget.fontScale,
                                   fontStyle: FontStyle.italic,
                                   height: 1.5,
-                                  color: theme.colorScheme.primary.withOpacity(0.9),
+                                  color: theme.colorScheme.primary.withOpacity(
+                                    0.9,
+                                  ),
                                 ),
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 16),
                             ],
 
-                            if (displaySettings.showTranslation && widget.translation.isNotEmpty) ...[
+                            if (displaySettings.showTranslation &&
+                                widget.translation.isNotEmpty) ...[
                               Text(
                                 widget.translation,
                                 style: TextStyle(
@@ -438,7 +522,9 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                                 padding: const EdgeInsets.all(10),
                                 margin: const EdgeInsets.symmetric(vertical: 8),
                                 decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary.withOpacity(0.05),
+                                  color: theme.colorScheme.primary.withOpacity(
+                                    0.05,
+                                  ),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Row(
@@ -484,7 +570,8 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                                       style: TextStyle(
                                         fontSize: 16 * widget.fontScale,
                                         fontStyle: FontStyle.italic,
-                                        color: theme.colorScheme.onSurface.withOpacity(0.9),
+                                        color: theme.colorScheme.onSurface
+                                            .withOpacity(0.9),
                                       ),
                                     ),
                                   ],
@@ -511,7 +598,8 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                                       entry.value,
                                       style: TextStyle(
                                         fontSize: 16 * widget.fontScale,
-                                        color: theme.colorScheme.onSurface.withOpacity(0.9),
+                                        color: theme.colorScheme.onSurface
+                                            .withOpacity(0.9),
                                       ),
                                     ),
                                   ],
@@ -521,21 +609,42 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
 
                             if (widget.footnotes.isNotEmpty) ...[
                               GestureDetector(
-                                onTap: () => setState(() => _showFootnotes = !_showFootnotes),
+                                onTap: () => setState(
+                                  () => _showFootnotes = !_showFootnotes,
+                                ),
                                 child: Container(
                                   padding: const EdgeInsets.all(10),
-                                  margin: const EdgeInsets.symmetric(vertical: 8),
+                                  margin: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: theme.colorScheme.secondary.withOpacity(0.1),
+                                    color: theme.colorScheme.secondary
+                                        .withOpacity(0.1),
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: Row(
                                     children: [
-                                      Icon(Icons.info_outline, size: 18, color: theme.colorScheme.secondary),
+                                      Icon(
+                                        Icons.info_outline,
+                                        size: 18,
+                                        color: theme.colorScheme.secondary,
+                                      ),
                                       const SizedBox(width: 10),
-                                      Text('Footnotes', style: TextStyle(fontSize: 14 * widget.fontScale, color: theme.colorScheme.secondary)),
+                                      AppText(
+                                        'Footnotes',
+                                        style: TextStyle(
+                                          fontSize: 14 * widget.fontScale,
+                                          color: theme.colorScheme.secondary,
+                                        ),
+                                      ),
                                       const Spacer(),
-                                      Icon(_showFootnotes ? Icons.expand_less : Icons.expand_more, size: 18, color: theme.colorScheme.secondary),
+                                      Icon(
+                                        _showFootnotes
+                                            ? Icons.expand_less
+                                            : Icons.expand_more,
+                                        size: 18,
+                                        color: theme.colorScheme.secondary,
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -544,34 +653,53 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                                 Container(
                                   padding: const EdgeInsets.all(14),
                                   decoration: BoxDecoration(
-                                    color: theme.colorScheme.secondary.withOpacity(0.05),
+                                    color: theme.colorScheme.secondary
+                                        .withOpacity(0.05),
                                     borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: theme.colorScheme.secondary.withOpacity(0.3)),
+                                    border: Border.all(
+                                      color: theme.colorScheme.secondary
+                                          .withOpacity(0.3),
+                                    ),
                                   ),
                                   child: Text(
                                     widget.footnotes,
-                                    style: TextStyle(fontSize: 14 * widget.fontScale, color: theme.colorScheme.onSurface.withOpacity(0.85)),
+                                    style: TextStyle(
+                                      fontSize: 14 * widget.fontScale,
+                                      color: theme.colorScheme.onSurface
+                                          .withOpacity(0.85),
+                                    ),
                                   ),
                                 ),
                             ],
 
-                            if (widget.tafseer.isNotEmpty && (widget.isTafseer || displaySettings.showTafseer)) ...[
+                            if (widget.tafseer.isNotEmpty &&
+                                (widget.isTafseer ||
+                                    displaySettings.showTafseer)) ...[
                               GestureDetector(
-                                onTap: widget.isTafseer ? null : () => setState(() => _isExpanded = !_isExpanded),
+                                onTap: widget.isTafseer
+                                    ? null
+                                    : () => setState(
+                                        () => _isExpanded = !_isExpanded,
+                                      ),
                                 child: Container(
                                   padding: const EdgeInsets.all(14),
                                   margin: const EdgeInsets.only(top: 12),
                                   decoration: BoxDecoration(
-                                    color: theme.colorScheme.primary.withOpacity(0.05),
+                                    color: theme.colorScheme.primary
+                                        .withOpacity(0.05),
                                     borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: theme.colorScheme.primary.withOpacity(0.2)),
+                                    border: Border.all(
+                                      color: theme.colorScheme.primary
+                                          .withOpacity(0.2),
+                                    ),
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
                                         children: [
-                                          Text(
+                                          AppText(
                                             'Tafseer',
                                             style: TextStyle(
                                               fontSize: 17 * widget.fontScale,
@@ -582,7 +710,9 @@ class _VerseCardState extends State<VerseCard> with SingleTickerProviderStateMix
                                           const Spacer(),
                                           if (!widget.isTafseer)
                                             Icon(
-                                              _isExpanded ? Icons.expand_less : Icons.expand_more,
+                                              _isExpanded
+                                                  ? Icons.expand_less
+                                                  : Icons.expand_more,
                                               color: theme.colorScheme.primary,
                                             ),
                                         ],

@@ -1,3 +1,4 @@
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 
 class HomeBottomBar extends StatelessWidget {
@@ -23,13 +24,13 @@ class HomeBottomBar extends StatelessWidget {
           TextButton.icon(
             onPressed: () => Navigator.pushNamed(context, '/settings'),
             icon: const Icon(Icons.settings_outlined),
-            label: const Text('Settings'),
+            label: const AppText('Settings'),
           ),
           // Clean navigation to the dedicated page
           TextButton.icon(
             onPressed: () => Navigator.pushNamed(context, '/about'),
             icon: const Icon(Icons.info_outline),
-            label: const Text('About Us'),
+            label: const AppText('About Us'),
           ),
         ],
       ),

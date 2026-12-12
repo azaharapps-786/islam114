@@ -1,118 +1,91 @@
-// lib/core/services/prayer_times_service.dart
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../data/models/prayer_times_model.dart';
+import '../enums/calculation_method.dart';
 
 class PrayerTimesService {
-  static final PrayerTimesService _instance = PrayerTimesService._internal();
-  factory PrayerTimesService() => _instance;
-  PrayerTimesService._internal();
-
-  static const String _baseUrl = 'http://api.aladhan.com/v1/timings';
-  static const String _cacheKey = 'prayer_times_cache';
-  static const String _locationKey = 'prayer_times_location';
-  static const String _timestampKey = 'prayer_times_timestamp';
+  const PrayerTimesService();
 
   Future<PrayerTimesResponse?> getPrayerTimesByCoordinates(
-      double latitude,
-      double longitude, {
-        DateTime? date,
-      }) async {
+    double latitude,
+    double longitude, {
+    required DateTime date,
+    required CalculationMethod method,
+    required bool hanafi,
+    bool refresh = false,
+  }) async {
+    final formattedDate = DateFormat('dd-MM-yyyy').format(date);
+    // Three decimals are sufficient for the timetable and limit precision sent to the provider.
+    final lat = latitude.toStringAsFixed(3);
+    final lng = longitude.toStringAsFixed(3);
+    final school = hanafi ? '1' : '0';
+    final key = 'prayer_v2:$lat:$lng:${method.name}:$school:$formattedDate';
+    SharedPreferences? prefs;
+    PrayerTimesResponse? cached;
     try {
-      final targetDate = date ?? DateTime.now();
-      final formattedDate = DateFormat('dd-MM-yyyy').format(targetDate);
+      prefs = await SharedPreferences.getInstance();
+      final value = prefs.getString(key);
+      if (value != null)
+        cached = PrayerTimesResponse.fromJson(
+          jsonDecode(value) as Map<String, dynamic>,
+        );
+    } catch (_) {
+      // A damaged or unavailable cache does not prevent a network request.
+    }
+    if (!refresh && cached != null) return cached;
 
-      final url = '$_baseUrl/$formattedDate?latitude=$latitude&longitude=$longitude&method=8';
-
-      final response = await http.get(Uri.parse(url));
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        final prayerTimes = PrayerTimesResponse.fromJson(data);
-
-        // Cache the response if it's for today
-        if (date == null || _isSameDay(date, DateTime.now())) {
-          await _cachePrayerTimes(prayerTimes, latitude, longitude);
+    final methodId = switch (method) {
+      CalculationMethod.karachi => '1',
+      CalculationMethod.northAmerica => '2',
+      CalculationMethod.muslimWorldLeague => '3',
+      CalculationMethod.ummAlQura => '4',
+      CalculationMethod.egyptian => '5',
+      CalculationMethod.tehran => '7',
+    };
+    final uri = Uri.https('api.aladhan.com', '/v1/timings/$formattedDate', {
+      'latitude': lat,
+      'longitude': lng,
+      'method': methodId,
+      'school': school,
+    });
+    try {
+      final response = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) return cached;
+      final timetable = PrayerTimesResponse.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+      if (timetable.code != 200 ||
+          timetable.data.date.gregorian.date != formattedDate)
+        return cached;
+      if (prefs != null) {
+        await prefs.setString(key, jsonEncode(timetable.toJson()));
+        final cutoff = DateTime.now().subtract(const Duration(days: 31));
+        for (final oldKey in prefs.getKeys().where(
+          (key) => key.startsWith('prayer_v2:'),
+        )) {
+          final parts = oldKey.split(':').last.split('-');
+          final storedDate = DateTime.tryParse(parts.reversed.join('-'));
+          if (storedDate != null && storedDate.isBefore(cutoff))
+            await prefs.remove(oldKey);
         }
-
-        return prayerTimes;
       }
-      return null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  Future<PrayerTimesResponse?> getCachedPrayerTimes() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final cachedJson = prefs.getString(_cacheKey);
-
-      if (cachedJson != null) {
-        final data = json.decode(cachedJson);
-        return PrayerTimesResponse.fromJson(data);
-      }
-      return null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  Future<bool> isCacheValid() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final timestamp = prefs.getInt(_timestampKey);
-
-      // Fix 1: Check if timestamp is not null and greater than 0
-      if (timestamp != null && timestamp > 0) {
-        final cacheDate = DateTime.fromMillisecondsSinceEpoch(timestamp);
-        return _isSameDay(cacheDate, DateTime.now());
-      }
-      return false;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  Future<void> _cachePrayerTimes(
-      PrayerTimesResponse prayerTimes,
-      double latitude,
-      double longitude,
-      ) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final json = jsonEncode(prayerTimes.toJson());
-
-      await prefs.setString(_cacheKey, json);
-      await prefs.setDouble('${_locationKey}_lat', latitude);
-      await prefs.setDouble('${_locationKey}_lng', longitude);
-      await prefs.setInt(_timestampKey, DateTime.now().millisecondsSinceEpoch);
-    } catch (e) {
-      // Handle error silently
+      return timetable;
+    } catch (_) {
+      return cached;
     }
   }
 
   Future<LocationData?> getCachedLocation() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final latitude = prefs.getDouble('${_locationKey}_lat');
-      final longitude = prefs.getDouble('${_locationKey}_lng');
-
-      if (latitude != null && longitude != null) {
-        return LocationData(latitude: latitude, longitude: longitude);
-      }
-      return null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  bool _isSameDay(DateTime date1, DateTime date2) {
-    return date1.year == date2.year &&
-        date1.month == date2.month &&
-        date1.day == date2.day;
+    final prefs = await SharedPreferences.getInstance();
+    final latitude = prefs.getDouble('prayer_times_location_lat');
+    final longitude = prefs.getDouble('prayer_times_location_lng');
+    return latitude == null || longitude == null
+        ? null
+        : LocationData(latitude: latitude, longitude: longitude);
   }
 }
 

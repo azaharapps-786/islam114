@@ -1,3 +1,4 @@
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,10 +7,7 @@ import '../../core/services/settings_service.dart';
 class TafseerSettingsDialog extends StatefulWidget {
   final String language;
 
-  const TafseerSettingsDialog({
-    super.key,
-    required this.language,
-  });
+  const TafseerSettingsDialog({super.key, required this.language});
 
   @override
   State<TafseerSettingsDialog> createState() => _TafseerSettingsDialogState();
@@ -21,29 +19,51 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
 
   void _updateSettings(BuildContext context, SurahDisplaySettings newSettings) {
     // The context is needed to get the provider
-    final settingsService = Provider.of<SettingsService>(context, listen: false);
+    final settingsService = Provider.of<SettingsService>(
+      context,
+      listen: false,
+    );
     settingsService.updateTafseerDisplaySettings(widget.language, newSettings);
   }
 
   void _toggleArabic(BuildContext context, bool value) {
-    final settingsService = Provider.of<SettingsService>(context, listen: false);
-    final currentSettings = settingsService.getTafseerDisplaySettings(widget.language);
+    final settingsService = Provider.of<SettingsService>(
+      context,
+      listen: false,
+    );
+    final currentSettings = settingsService.getTafseerDisplaySettings(
+      widget.language,
+    );
     _updateSettings(context, currentSettings.copyWith(showArabic: value));
   }
 
   void _toggleTranslation(BuildContext context, bool value) {
-    final settingsService = Provider.of<SettingsService>(context, listen: false);
-    final currentSettings = settingsService.getTafseerDisplaySettings(widget.language);
+    final settingsService = Provider.of<SettingsService>(
+      context,
+      listen: false,
+    );
+    final currentSettings = settingsService.getTafseerDisplaySettings(
+      widget.language,
+    );
     _updateSettings(context, currentSettings.copyWith(showTranslation: value));
   }
 
   void _toggleTransliteration(BuildContext context, bool value) {
-    final settingsService = Provider.of<SettingsService>(context, listen: false);
-    final currentSettings = settingsService.getTafseerDisplaySettings(widget.language);
-    _updateSettings(context, currentSettings.copyWith(showTransliteration: value));
+    final settingsService = Provider.of<SettingsService>(
+      context,
+      listen: false,
+    );
+    final currentSettings = settingsService.getTafseerDisplaySettings(
+      widget.language,
+    );
+    _updateSettings(
+      context,
+      currentSettings.copyWith(showTransliteration: value),
+    );
   }
 
-  String _capitalize(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+  String _capitalize(String s) =>
+      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
   @override
   Widget build(BuildContext context) {
@@ -54,17 +74,24 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
     return Consumer<SettingsService>(
       builder: (context, settingsService, child) {
         // Get the latest settings from the service every time the builder runs.
-        final currentSettings = settingsService.getTafseerDisplaySettings(widget.language);
+        final currentSettings = settingsService.getTafseerDisplaySettings(
+          widget.language,
+        );
         final double fontScale = settingsService.fontScale;
 
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           backgroundColor: theme.cardColor,
           contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           title: Center(
             child: Text(
               'Tafseer Settings',
-              style: TextStyle(fontSize: 22 * fontScale, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 22 * fontScale,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           content: SizedBox(
@@ -76,7 +103,10 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
                 children: [
                   // Arabic Text Section
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 4,
+                      horizontal: 8,
+                    ),
                     child: Text(
                       'Arabic Text',
                       style: TextStyle(
@@ -87,7 +117,10 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
                     ),
                   ),
                   SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 0,
+                    ),
                     dense: true,
                     title: Text(
                       'Show Arabic Text',
@@ -103,7 +136,10 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
 
                   // Translation Section
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 4,
+                      horizontal: 8,
+                    ),
                     child: Text(
                       '${_capitalize(widget.language)} Translation',
                       style: TextStyle(
@@ -114,7 +150,10 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
                     ),
                   ),
                   SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 0,
+                    ),
                     dense: true,
                     title: Text(
                       'Show ${_capitalize(widget.language)} Translation',
@@ -128,7 +167,10 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
 
                   // Transliteration Section
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 4,
+                      horizontal: 8,
+                    ),
                     child: Text(
                       '${_capitalize(widget.language)} Transliteration',
                       style: TextStyle(
@@ -139,14 +181,18 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
                     ),
                   ),
                   SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 0,
+                    ),
                     dense: true,
                     title: Text(
                       'Show ${_capitalize(widget.language)} Transliteration',
                       style: TextStyle(fontSize: 15),
                     ),
                     value: currentSettings.showTransliteration,
-                    onChanged: (value) => _toggleTransliteration(context, value),
+                    onChanged: (value) =>
+                        _toggleTransliteration(context, value),
                   ),
                 ],
               ),
@@ -155,7 +201,10 @@ class _TafseerSettingsDialogState extends State<TafseerSettingsDialog> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('Close', style: TextStyle(fontSize: 16 * fontScale)),
+              child: AppText(
+                'Close',
+                style: TextStyle(fontSize: 16 * fontScale),
+              ),
             ),
           ],
         );

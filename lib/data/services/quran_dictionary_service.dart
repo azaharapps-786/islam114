@@ -1,63 +1,55 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:islam114/data/models/quran_dictionary_model.dart';
 
 class QuranDictionaryService {
-  static Future<List<QuranDictionaryItem>> loadDictionary(String language) async {
+  static final _editions = <String, Future<List<QuranDictionaryItem>>>{};
+
+  static Future<List<QuranDictionaryItem>> loadDictionary(
+    String language,
+  ) async {
+    final edition = language == 'assamese' ? language : 'english';
+    final pending = _editions.putIfAbsent(edition, () async {
+      final text = await rootBundle.loadString(
+        'assets/dictionaries/quran_dictionary_$edition.json',
+      );
+      return compute(_parse, text);
+    });
     try {
-      final String jsonString = await rootBundle.loadString('assets/dictionaries/quran_dictionary_$language.json');
-
-      // Check if the JSON is valid
-      if (jsonString.isEmpty) {
-        throw Exception('Dictionary file is empty');
-      }
-
-      final dynamic jsonData = json.decode(jsonString);
-
-      // Check if the data is a list
-      if (jsonData is! List) {
-        throw Exception('Invalid dictionary format: expected a list');
-      }
-
-      final List<dynamic> jsonList = jsonData;
-
-      // Process all items including the first one with empty key
-      final List<QuranDictionaryItem> items = [];
-
-      for (final json in jsonList) {
-        try {
-          final item = QuranDictionaryItem.fromJson(json);
-          items.add(item);
-        } catch (e) {
-          print('Error parsing dictionary item: $e');
-          print('Problematic JSON: $json');
-          // Continue processing other items even if one fails
-        }
-      }
-
-      // Sort by ID to ensure proper order
-      items.sort((a, b) => a.id.compareTo(b.id));
-
-      return items;
-    } catch (e) {
-      print('Failed to load dictionary: $e');
-      throw Exception('Failed to load dictionary: $e');
+      return await pending;
+    } catch (_) {
+      if (identical(_editions[edition], pending)) _editions.remove(edition);
+      rethrow;
     }
   }
 
-  static List<QuranDictionaryItem> searchDictionary(List<QuranDictionaryItem> items, String query) {
+  static List<QuranDictionaryItem> _parse(String jsonText) {
+    final rows = jsonDecode(jsonText) as List;
+    final items = rows.map((row) => QuranDictionaryItem.fromJson(row)).toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    return List.unmodifiable(items);
+  }
+
+  static List<QuranDictionaryItem> searchDictionary(
+    List<QuranDictionaryItem> items,
+    String query,
+  ) {
     if (query.isEmpty) return items;
 
-    // Remove dots from query for number searches
-    final cleanQuery = query.replaceAll('.', '');
     final lowerQuery = query.toLowerCase();
 
     // Remove parentheses and dots for location searches
-    String locationQuery = query.replaceAll('(', '').replaceAll(')', '').replaceAll('.', '');
+    String locationQuery = query
+        .replaceAll('(', '')
+        .replaceAll(')', '')
+        .replaceAll('.', '');
 
     // Extract individual words from the query for multi-word search
     final List<String> queryWords = _extractWords(query);
-    final List<String> lowerQueryWords = queryWords.map((word) => word.toLowerCase()).toList();
+    final List<String> lowerQueryWords = queryWords
+        .map((word) => word.toLowerCase())
+        .toList();
 
     final List<QuranDictionaryItem> results = [];
     final Set<int> addedIds = {};
@@ -94,7 +86,10 @@ class QuranDictionaryService {
       }
 
       // Modified location checks to handle dots and parentheses
-      final cleanLocation = item.location.replaceAll('(', '').replaceAll(')', '').replaceAll('.', '');
+      final cleanLocation = item.location
+          .replaceAll('(', '')
+          .replaceAll(')', '')
+          .replaceAll('.', '');
 
       // Priority 5: Exact location match (e.g., "2:33:3" or "(2:33:3)")
       if (item.location == query || cleanLocation == locationQuery) {
@@ -104,7 +99,8 @@ class QuranDictionaryService {
       }
 
       // Priority 6: Location starts with query (e.g., "2:33" or "(2:33")
-      if (item.location.startsWith(query) || cleanLocation.startsWith(locationQuery)) {
+      if (item.location.startsWith(query) ||
+          cleanLocation.startsWith(locationQuery)) {
         results.add(item);
         addedIds.add(item.id);
         continue;
@@ -118,7 +114,10 @@ class QuranDictionaryService {
       }
 
       // Priority 8: Transliteration starts with whole word
-      if (_startsWithWholeWord(item.transliteration.toLowerCase(), lowerQuery)) {
+      if (_startsWithWholeWord(
+        item.transliteration.toLowerCase(),
+        lowerQuery,
+      )) {
         results.add(item);
         addedIds.add(item.id);
         continue;
@@ -132,7 +131,10 @@ class QuranDictionaryService {
       }
 
       // Priority 10: Transliteration contains word that starts with query
-      if (_containsWordStartingWith(item.transliteration.toLowerCase(), lowerQuery)) {
+      if (_containsWordStartingWith(
+        item.transliteration.toLowerCase(),
+        lowerQuery,
+      )) {
         results.add(item);
         addedIds.add(item.id);
         continue;
@@ -160,7 +162,10 @@ class QuranDictionaryService {
       }
 
       // Priority 14: Translation contains word that starts with query
-      if (_containsWordStartingWith(item.translation.toLowerCase(), lowerQuery)) {
+      if (_containsWordStartingWith(
+        item.translation.toLowerCase(),
+        lowerQuery,
+      )) {
         results.add(item);
         addedIds.add(item.id);
         continue;
@@ -181,28 +186,32 @@ class QuranDictionaryService {
       }
 
       // Priority 17: Multi-word search in Arabic verse
-      if (queryWords.length > 1 && _containsAllWords(item.arabicVersePart, lowerQueryWords)) {
+      if (queryWords.length > 1 &&
+          _containsAllWords(item.arabicVersePart, lowerQueryWords)) {
         results.add(item);
         addedIds.add(item.id);
         continue;
       }
 
       // Priority 18: Multi-word search in translation
-      if (queryWords.length > 1 && _containsAllWords(item.translation, lowerQueryWords)) {
+      if (queryWords.length > 1 &&
+          _containsAllWords(item.translation, lowerQueryWords)) {
         results.add(item);
         addedIds.add(item.id);
         continue;
       }
 
       // Priority 19: Partial match in Arabic verse (for long verses)
-      if (query.length > 10 && _containsPartialMatch(item.arabicVersePart, lowerQuery)) {
+      if (query.length > 10 &&
+          _containsPartialMatch(item.arabicVersePart, lowerQuery)) {
         results.add(item);
         addedIds.add(item.id);
         continue;
       }
 
       // Priority 20: Partial match in translation (for long verses)
-      if (query.length > 10 && _containsPartialMatch(item.translation, lowerQuery)) {
+      if (query.length > 10 &&
+          _containsPartialMatch(item.translation, lowerQuery)) {
         results.add(item);
         addedIds.add(item.id);
         continue;
@@ -268,10 +277,16 @@ class QuranDictionaryService {
     // Remove diacritics and special characters for Arabic text
     String normalizedText = text
         .replaceAll(RegExp(r'[ًٌٍَُِّْ]'), '') // Remove Arabic diacritics
-        .replaceAll(RegExp(r'[^\w\s\u0600-\u06FF]'), ' ') // Keep Arabic letters, numbers, and spaces
+        .replaceAll(
+          RegExp(r'[^\w\s\u0600-\u06FF]'),
+          ' ',
+        ) // Keep Arabic letters, numbers, and spaces
         .trim();
 
-    return normalizedText.split(RegExp(r'\s+')).where((word) => word.isNotEmpty).toList();
+    return normalizedText
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .toList();
   }
 
   // Helper method to check if text contains all query words

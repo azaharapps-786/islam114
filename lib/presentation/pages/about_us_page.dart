@@ -1,3 +1,4 @@
+import '../../core/l10n/app_strings.dart';
 // lib/presentation/pages/about_us_page.dart
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -13,7 +14,7 @@ class AboutUsPage extends StatelessWidget {
     return Scaffold(
       // 1. STATIC STANDARD APP BAR
       appBar: AppBar(
-        title: const Text(
+        title: const AppText(
           'About Us',
           style: TextStyle(
             fontSize: 18, // Standard professional size
@@ -111,7 +112,9 @@ class AboutUsPage extends StatelessWidget {
                       color: theme.colorScheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: theme.colorScheme.outlineVariant.withOpacity(0.5),
+                        color: theme.colorScheme.outlineVariant.withOpacity(
+                          0.5,
+                        ),
                       ),
                     ),
                     child: Column(
@@ -137,7 +140,7 @@ class AboutUsPage extends StatelessWidget {
                           Icons.mail_outline_rounded,
                           'Inquiries',
                           'azaharapps@gmail.com',
-                              () => _launchEmail('azaharapps@gmail.com'),
+                          () => _launchEmail('azaharapps@gmail.com'),
                         ),
                       ],
                     ),
@@ -156,19 +159,21 @@ class AboutUsPage extends StatelessWidget {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
-                        Text(
+                        AppText(
                           'All Rights Reserved',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant.withOpacity(0.8),
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withOpacity(0.8),
                             fontWeight: FontWeight.w500,
                             letterSpacing: 0.5,
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
+                        AppText(
                           'Designed and developed with precision.',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant.withOpacity(0.6),
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withOpacity(0.6),
                           ),
                         ),
                       ],
@@ -195,7 +200,13 @@ class AboutUsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildListTile(ThemeData theme, IconData icon, String title, String value, VoidCallback? onTap) {
+  Widget _buildListTile(
+    ThemeData theme,
+    IconData icon,
+    String title,
+    String value,
+    VoidCallback? onTap,
+  ) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
@@ -203,7 +214,11 @@ class AboutUsPage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: theme.colorScheme.primary.withOpacity(0.8)),
+            Icon(
+              icon,
+              size: 22,
+              color: theme.colorScheme.primary.withOpacity(0.8),
+            ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -227,7 +242,11 @@ class AboutUsPage extends StatelessWidget {
               ),
             ),
             if (onTap != null)
-              Icon(Icons.open_in_new_rounded, size: 14, color: theme.colorScheme.outline),
+              Icon(
+                Icons.open_in_new_rounded,
+                size: 14,
+                color: theme.colorScheme.outline,
+              ),
           ],
         ),
       ),

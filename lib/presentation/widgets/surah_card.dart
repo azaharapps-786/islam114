@@ -1,3 +1,4 @@
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,7 +6,7 @@ class SurahCard extends StatefulWidget {
   final int number;
   final String name;
   final String language;
-  final bool isTafseer;        // NEW: Whether this card is in Tafseer mode
+  final bool isTafseer; // NEW: Whether this card is in Tafseer mode
   final double fontScale;
 
   const SurahCard({
@@ -13,7 +14,7 @@ class SurahCard extends StatefulWidget {
     required this.number,
     required this.name,
     required this.language,
-    required this.isTafseer,   // Now required
+    required this.isTafseer, // Now required
     required this.fontScale,
   });
 
@@ -36,10 +37,7 @@ class _SurahCardState extends State<SurahCard>
     _scaleAnimation = Tween<double>(
       begin: 1.0,
       end: 0.95,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeInOut,
-    ));
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override
@@ -118,14 +116,14 @@ class _SurahCardState extends State<SurahCard>
                   ),
                 ),
                 subtitle: widget.isTafseer
-                    ? Text(
-                  'Tafseer',
-                  style: TextStyle(
-                    fontSize: 12 * widget.fontScale,
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                )
+                    ? AppText(
+                        'Tafseer',
+                        style: TextStyle(
+                          fontSize: 12 * widget.fontScale,
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
                     : null, // Optional: shows "Tafseer" label only in tafseer mode
                 trailing: Icon(
                   Icons.arrow_forward_ios,
