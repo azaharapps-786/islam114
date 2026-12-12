@@ -1,8 +1,7 @@
-import 'dart:convert';
+import '../../core/l10n/app_strings.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +19,8 @@ class QuranDictionaryPage extends StatefulWidget {
   State<QuranDictionaryPage> createState() => _QuranDictionaryPageState();
 }
 
-class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerProviderStateMixin, RouteAware, WidgetsBindingObserver {
+class _QuranDictionaryPageState extends State<QuranDictionaryPage>
+    with TickerProviderStateMixin, RouteAware, WidgetsBindingObserver {
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<double> _scaleAnimation;
@@ -54,16 +54,12 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
       ),
     );
     _scaleAnimation = Tween<double>(begin: 0.7, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _animationController,
-        curve: Curves.easeOutBack,
-      ),
+      CurvedAnimation(parent: _animationController, curve: Curves.easeOutBack),
     );
 
     _animationController.forward();
 
-    _loadSettings();
-    _loadDictionaryData();
+    _initializeDictionary();
   }
 
   @override
@@ -71,7 +67,7 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
     super.didChangeDependencies();
     final modalRoute = ModalRoute.of(context);
     if (modalRoute is PageRoute) {
-      routeObserver.subscribe(this, modalRoute as PageRoute<dynamic>);
+      routeObserver.subscribe(this, modalRoute);
     }
   }
 
@@ -91,10 +87,7 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
     _searchController.dispose();
     _scrollController.dispose();
     _debounceTimer?.cancel();
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute is PageRoute) {
-      routeObserver.unsubscribe(this);
-    }
+    routeObserver.unsubscribe(this);
     super.dispose();
   }
 
@@ -104,19 +97,31 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
     _animationController.forward();
   }
 
+  int _loadRequest = 0;
+
+  Future<void> _initializeDictionary() async {
+    await _loadSettings();
+    if (mounted) await _loadDictionaryData();
+  }
+
   Future<void> _loadSettings() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final fontScale = prefs.getDouble('dictionary_font_scale') ?? 1.0;
       final isDarkMode = prefs.getBool('dictionary_dark_mode') ?? false;
-      final readingMode = prefs.getString('dictionary_reading_mode') ?? 'standard';
-      final selectedLanguage = prefs.getString('dictionary_language') ?? 'english';
+      final readingMode =
+          prefs.getString('dictionary_reading_mode') ?? 'standard';
+      final selectedLanguage =
+          prefs.getString('dictionary_language') ?? 'english';
 
+      if (!mounted) return;
       setState(() {
-        _fontScale = fontScale;
+        _fontScale = fontScale.clamp(0.8, 1.6);
         _isDarkMode = isDarkMode;
         _readingMode = readingMode;
-        _selectedLanguage = selectedLanguage;
+        _selectedLanguage = selectedLanguage == 'assamese'
+            ? selectedLanguage
+            : 'english';
       });
     } catch (e) {
       print('Error loading settings: $e');
@@ -136,53 +141,30 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
   }
 
   Future<void> _loadDictionaryData() async {
+    final request = ++_loadRequest;
+    _debounceTimer?.cancel();
+    setState(() {
+      _isLoading = true;
+      _errorMessage = '';
+    });
     try {
-      setState(() {
-        _isLoading = true;
-        _errorMessage = '';
-      });
-
-      final String jsonString = await rootBundle.loadString('assets/dictionaries/quran_dictionary_$_selectedLanguage.json');
-      print('JSON loaded successfully, length: ${jsonString.length}');
-
-      final dynamic jsonData = json.decode(jsonString);
-      print('JSON parsed successfully, type: ${jsonData.runtimeType}');
-
-      if (jsonData is List) {
-        print('JSON is a list with ${jsonData.length} items');
-        if (jsonData.isNotEmpty) {
-          print('First item type: ${jsonData[0].runtimeType}');
-          print('First item keys: ${jsonData[0].keys.toList()}');
-          print('First item empty key value: ${jsonData[0][""]}');
-        }
-      }
-
-      final items = await QuranDictionaryService.loadDictionary(_selectedLanguage);
-      print('Dictionary loaded with ${items.length} items');
-
-      if (items.isNotEmpty) {
-        print('First item ID: ${items.first.id}');
-        print('First item title: ${items.first.title}');
-        print('First item location: ${items.first.location}');
-      }
-
+      final items = await QuranDictionaryService.loadDictionary(
+        _selectedLanguage,
+      );
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         _dictionaryItems = items;
         _filteredItems = items;
         _isLoading = false;
       });
-    } catch (e) {
-      print('Error loading dictionary: $e');
+      if (_searchController.text.isNotEmpty)
+        _filterDictionary(_searchController.text);
+    } catch (_) {
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Error loading dictionary: $e';
+        _errorMessage = 'The dictionary could not be loaded.';
       });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading dictionary: $e')),
-        );
-      }
     }
   }
 
@@ -204,22 +186,25 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
     _debounceTimer = Timer(const Duration(milliseconds: 300), () {
       compute(_performSearch, {'items': _dictionaryItems, 'query': query})
           .then((results) {
-        if (mounted) {
-          setState(() {
-            _filteredItems = results;
-            _isSearching = false;
+            if (mounted && !_isLoading && query == _searchController.text) {
+              setState(() {
+                _filteredItems = results;
+                _isSearching = false;
+              });
+            }
+          })
+          .catchError((error) {
+            if (mounted) {
+              setState(() {
+                _isSearching = false;
+              });
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: AppText('The search could not be completed.'),
+                ),
+              );
+            }
           });
-        }
-      }).catchError((error) {
-        if (mounted) {
-          setState(() {
-            _isSearching = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Search error: $error')),
-          );
-        }
-      });
     });
   }
 
@@ -275,25 +260,28 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
   @override
   Widget build(BuildContext context) {
     final baseTheme = Theme.of(context);
-    final theme = _isDarkMode ? ThemeData.dark().copyWith(
-      primaryColor: baseTheme.colorScheme.primary,
-      appBarTheme: AppBarTheme(
-        backgroundColor: baseTheme.colorScheme.primary,
-        foregroundColor: Colors.white,
-      ),
-      cardColor: Colors.grey[800],
-      scaffoldBackgroundColor: Colors.grey[900],
-    ) : baseTheme;
+    final theme = _isDarkMode
+        ? ThemeData.dark().copyWith(
+            primaryColor: baseTheme.colorScheme.primary,
+            appBarTheme: AppBarTheme(
+              backgroundColor: baseTheme.colorScheme.primary,
+              foregroundColor: baseTheme.colorScheme.onPrimary,
+            ),
+            cardColor: Colors.grey[800],
+            scaffoldBackgroundColor: Colors.grey[900],
+          )
+        : baseTheme;
 
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final settingsFontScale = Provider.of<SettingsService>(context).fontScale;
 
     return Theme(
       data: theme,
       child: Scaffold(
         appBar: AppBar(
-          title: Text('Quran Dictionary (${_selectedLanguage.toUpperCase()})'),
+          title: const AppText('Quran Dictionary'),
           backgroundColor: theme.colorScheme.primary,
-          foregroundColor: Colors.white,
+          foregroundColor: theme.colorScheme.onPrimary,
           actions: [
             IconButton(
               icon: const Icon(Icons.settings),
@@ -302,9 +290,13 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
           ],
         ),
         body: ScaleTransition(
-          scale: _scaleAnimation,
+          scale: reduceMotion
+              ? const AlwaysStoppedAnimation(1.0)
+              : _scaleAnimation,
           child: FadeTransition(
-            opacity: _fadeAnimation,
+            opacity: reduceMotion
+                ? const AlwaysStoppedAnimation(1.0)
+                : _fadeAnimation,
             child: Column(
               children: [
                 // Search bar
@@ -314,25 +306,29 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
                     controller: _searchController,
                     onChanged: _filterDictionary,
                     decoration: InputDecoration(
-                      hintText: 'Search for words, verses, or locations (e.g., 4:33:2)...',
+                      hintText: context.tr(
+                        'Search for words, verses, or locations (e.g., 4:33:2)...',
+                      ),
                       prefixIcon: _isSearching
                           ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: Padding(
-                          padding: EdgeInsets.all(12.0),
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
+                              width: 24,
+                              height: 24,
+                              child: Padding(
+                                padding: EdgeInsets.all(12.0),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
                           : const Icon(Icons.search),
                       suffixIcon: _searchController.text.isNotEmpty
                           ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          _filterDictionary('');
-                        },
-                      )
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _searchController.clear();
+                                _filterDictionary('');
+                              },
+                            )
                           : null,
                       filled: true,
                       fillColor: theme.cardColor,
@@ -361,7 +357,7 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Text(
+                        AppText(
                           'Searching...',
                           style: TextStyle(
                             color: theme.colorScheme.onSurface.withOpacity(0.6),
@@ -378,8 +374,9 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
                     padding: const EdgeInsets.symmetric(horizontal: 16.0),
                     child: Row(
                       children: [
-                        Text(
-                          '${_filteredItems.length} results found',
+                        AppText(
+                          '{count} results found',
+                          values: {'count': _filteredItems.length},
                           style: TextStyle(
                             color: theme.colorScheme.onSurface.withOpacity(0.6),
                             fontSize: 14 * settingsFontScale * _fontScale,
@@ -395,7 +392,7 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
                                 curve: Curves.easeInOut,
                               );
                             },
-                            child: Text(
+                            child: AppText(
                               'Scroll to top',
                               style: TextStyle(
                                 color: theme.colorScheme.primary,
@@ -414,7 +411,7 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.red.shade100,
+                        color: theme.colorScheme.errorContainer,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Column(
@@ -422,23 +419,26 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.error, color: Colors.red.shade700),
+                              Icon(
+                                Icons.error,
+                                color: theme.colorScheme.onErrorContainer,
+                              ),
                               const SizedBox(width: 8),
-                              Text(
+                              AppText(
                                 'Error',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.red.shade700,
+                                  color: theme.colorScheme.onErrorContainer,
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 8),
-                          Text(_errorMessage),
+                          AppText(_errorMessage),
                           const SizedBox(height: 8),
                           ElevatedButton(
                             onPressed: _loadDictionaryData,
-                            child: const Text('Retry'),
+                            child: const AppText('Retry'),
                           ),
                         ],
                       ),
@@ -451,55 +451,59 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage> with TickerPr
                       ? const Center(child: CircularProgressIndicator())
                       : _filteredItems.isEmpty
                       ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.search_off,
-                          size: 64 * settingsFontScale * _fontScale,
-                          color: theme.colorScheme.onSurface.withOpacity(0.3),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'No results found',
-                          style: TextStyle(
-                            fontSize: 18 * settingsFontScale * _fontScale,
-                            color: theme.colorScheme.onSurface.withOpacity(0.6),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.search_off,
+                                size: 64 * settingsFontScale * _fontScale,
+                                color: theme.colorScheme.onSurface.withOpacity(
+                                  0.3,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              AppText(
+                                'No results found',
+                                style: TextStyle(
+                                  fontSize: 18 * settingsFontScale * _fontScale,
+                                  color: theme.colorScheme.onSurface
+                                      .withOpacity(0.6),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              AppText(
+                                'Try searching with different keywords',
+                                style: TextStyle(
+                                  fontSize: 14 * settingsFontScale * _fontScale,
+                                  color: theme.colorScheme.onSurface
+                                      .withOpacity(0.6),
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Try searching with different keywords',
-                          style: TextStyle(
-                            fontSize: 14 * settingsFontScale * _fontScale,
-                            color: theme.colorScheme.onSurface.withOpacity(0.6),
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  )
+                        )
                       : ListView.builder(
-                    controller: _scrollController,
-                    physics: const BouncingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
-                    cacheExtent: 500.0,
-                    padding: const EdgeInsets.all(16.0),
-                    itemCount: _filteredItems.length,
-                    itemBuilder: (context, index) {
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOut,
-                        child: DictionaryItemCard(
-                          key: ValueKey(_filteredItems[index].id),
-                          item: _filteredItems[index],
-                          fontScale: settingsFontScale * _fontScale,
-                          readingMode: _readingMode,
+                          controller: _scrollController,
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          cacheExtent: 500.0,
+                          padding: const EdgeInsets.all(16.0),
+                          itemCount: _filteredItems.length,
+                          itemBuilder: (context, index) {
+                            return AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOut,
+                              child: DictionaryItemCard(
+                                key: ValueKey(_filteredItems[index].id),
+                                item: _filteredItems[index],
+                                fontScale: settingsFontScale * _fontScale,
+                                readingMode: _readingMode,
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
                 ),
               ],
             ),

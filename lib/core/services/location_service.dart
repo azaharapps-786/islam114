@@ -1,70 +1,65 @@
-// lib/core/services/location_service.dart
-import 'package:flutter/foundation.dart'; // Add this import
-import 'package:geolocator/geolocator.dart';
+import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:geolocator/geolocator.dart';
 
 class LocationService {
-  static final LocationService _instance = LocationService._internal();
-  factory LocationService() => _instance;
-  LocationService._internal();
+  const LocationService();
 
-  Future<bool> hasPermission() async {
-    final permission = await Geolocator.checkPermission();
-    return permission == LocationPermission.always ||
-        permission == LocationPermission.whileInUse;
-  }
-
-  Future<bool> requestPermission() async {
-    final permission = await Geolocator.requestPermission();
-    return permission == LocationPermission.always ||
-        permission == LocationPermission.whileInUse;
-  }
-
-  Future<Position?> getCurrentPosition() async {
-    try {
-      return await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
+  Future<Position> locate({bool allowPermissionRequest = true}) async {
+    if (!kIsWeb && !await Geolocator.isLocationServiceEnabled()) {
+      throw const LocationUnavailable(
+        'Turn on location services, then try again.',
       );
-    } catch (e) {
-      debugPrint('Error getting position: $e');
-      return null;
     }
+    var permission = await Geolocator.checkPermission();
+    if (allowPermissionRequest && permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw const LocationUnavailable(
+        'Location access was denied. You can enter coordinates instead.',
+      );
+    }
+    return Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.medium,
+        timeLimit: Duration(seconds: 12),
+      ),
+    );
   }
 
   Future<String> getLocationName(double latitude, double longitude) async {
-    try {
-      debugPrint('Getting location name for: $latitude, $longitude');
-      final placemarks = await placemarkFromCoordinates(latitude, longitude);
-      debugPrint('Found ${placemarks.length} placemarks');
-
-      if (placemarks.isNotEmpty) {
-        final place = placemarks.first;
-        debugPrint('Placemark: $place');
-
-        // Try to get the most specific location name
-        if (place.locality != null && place.locality!.isNotEmpty) {
-          if (place.administrativeArea != null && place.administrativeArea!.isNotEmpty) {
-            return "${place.locality}, ${place.administrativeArea}";
-          }
-          return place.locality!;
-        } else if (place.subAdministrativeArea != null && place.subAdministrativeArea!.isNotEmpty) {
-          if (place.administrativeArea != null && place.administrativeArea!.isNotEmpty) {
-            return "${place.subAdministrativeArea}, ${place.administrativeArea}";
-          }
-          return place.subAdministrativeArea!;
-        } else if (place.administrativeArea != null && place.administrativeArea!.isNotEmpty) {
-          return place.administrativeArea!;
-        } else if (place.country != null && place.country!.isNotEmpty) {
-          return place.country!;
-        }
-      }
-
-      // If we couldn't get a proper name, return coordinates
-      return "$latitude, $longitude";
-    } catch (e) {
-      debugPrint('Error getting location name: $e');
-      return "$latitude, $longitude";
+    final coordinates =
+        '${latitude.toStringAsFixed(3)}, ${longitude.toStringAsFixed(3)}';
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return coordinates;
     }
+    try {
+      final results = await placemarkFromCoordinates(
+        latitude,
+        longitude,
+      ).timeout(const Duration(seconds: 3));
+      if (results.isNotEmpty) {
+        final place = results.first;
+        final parts = [
+          place.locality,
+          place.administrativeArea,
+          place.country,
+        ].whereType<String>().where((part) => part.isNotEmpty).toSet().take(2);
+        if (parts.isNotEmpty) return parts.join(', ');
+      }
+    } catch (_) {
+      // Coordinates remain available when reverse geocoding fails.
+    }
+    return coordinates;
   }
+}
+
+class LocationUnavailable implements Exception {
+  const LocationUnavailable(this.message);
+
+  final String message;
 }

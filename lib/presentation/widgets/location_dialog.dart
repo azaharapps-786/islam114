@@ -1,202 +1,90 @@
-// lib/presentation/widgets/location_dialog.dart
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 
-class LocationDialog extends StatefulWidget {
-  final Function(double latitude, double longitude) onLocationSelected;
+typedef LocationChoice = ({double latitude, double longitude});
 
-  const LocationDialog({
-    super.key,
-    required this.onLocationSelected,
-  });
+Future<LocationChoice?> chooseCoordinates(BuildContext context) =>
+    showDialog<LocationChoice>(
+      context: context,
+      builder: (_) => const _CoordinatesDialog(),
+    );
+
+class _CoordinatesDialog extends StatefulWidget {
+  const _CoordinatesDialog();
 
   @override
-  State<LocationDialog> createState() => _LocationDialogState();
+  State<_CoordinatesDialog> createState() => _CoordinatesDialogState();
 }
 
-class _LocationDialogState extends State<LocationDialog> {
-  final _latitudeController = TextEditingController();
-  final _longitudeController = TextEditingController();
-  bool _useCurrentLocation = true;
-  bool _isLoading = false;
+class _CoordinatesDialogState extends State<_CoordinatesDialog> {
+  final _form = GlobalKey<FormState>();
+  final _latitude = TextEditingController();
+  final _longitude = TextEditingController();
 
   @override
   void dispose() {
-    _latitudeController.dispose();
-    _longitudeController.dispose();
+    _latitude.dispose();
+    _longitude.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  double? _coordinate(String? value) =>
+      double.tryParse((value ?? '').trim().replaceAll(',', '.'));
 
-    return AlertDialog(
-      title: const Text('Change Location'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Use current location option
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  _useCurrentLocation = true;
-                });
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: _useCurrentLocation
-                        ? theme.colorScheme.primary
-                        : Colors.grey.shade300,
-                    width: 2,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Radio<bool>(
-                      value: true,
-                      groupValue: _useCurrentLocation,
-                      onChanged: (value) {
-                        setState(() {
-                          _useCurrentLocation = value!;
-                        });
-                      },
-                    ),
-                    const Icon(Icons.my_location),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text('Use Current Location'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Manual location entry
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  _useCurrentLocation = false;
-                });
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: !_useCurrentLocation
-                        ? theme.colorScheme.primary
-                        : Colors.grey.shade300,
-                    width: 2,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Radio<bool>(
-                      value: false,
-                      groupValue: _useCurrentLocation,
-                      onChanged: (value) {
-                        setState(() {
-                          _useCurrentLocation = value!;
-                        });
-                      },
-                    ),
-                    const Icon(Icons.edit_location),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text('Enter Coordinates'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Manual entry fields
-            if (!_useCurrentLocation) ...[
-              const SizedBox(height: 16),
-              TextField(
-                controller: _latitudeController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Latitude',
-                  border: OutlineInputBorder(),
-                  hintText: 'e.g. 28.6139',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _longitudeController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Longitude',
-                  border: OutlineInputBorder(),
-                  hintText: 'e.g. 77.2090',
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isLoading ? null : () {
-            Navigator.of(context).pop();
-          },
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _isLoading ? null : () async {
-            if (_useCurrentLocation) {
-              // Get current location
-              setState(() {
-                _isLoading = true;
-              });
-
-              try {
-                // This would use the location service to get current location
-                // For now, we'll just close the dialog
-                Navigator.of(context).pop();
-              } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Error getting location: $e')),
-                );
-              } finally {
-                setState(() {
-                  _isLoading = false;
-                });
-              }
-            } else {
-              // Validate and use manual coordinates
-              final latitude = double.tryParse(_latitudeController.text);
-              final longitude = double.tryParse(_longitudeController.text);
-
-              if (latitude == null || longitude == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Please enter valid coordinates')),
-                );
-                return;
-              }
-
-              widget.onLocationSelected(latitude, longitude);
-              Navigator.of(context).pop();
-            }
-          },
-          child: _isLoading
-              ? const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-              : const Text('Save'),
-        ),
-      ],
-    );
+  String? _validate(String? value, int maximum) {
+    final position = _coordinate(value);
+    return position == null || !position.isFinite || position.abs() > maximum
+        ? 'Enter a value between -$maximum and $maximum.'
+        : null;
   }
+
+  void _submit() {
+    if (_form.currentState!.validate()) {
+      Navigator.pop(context, (
+        latitude: _coordinate(_latitude.text)!,
+        longitude: _coordinate(_longitude.text)!,
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const AppText('Enter coordinates'),
+    content: Form(
+      key: _form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            controller: _latitude,
+            keyboardType: const TextInputType.numberWithOptions(
+              signed: true,
+              decimal: true,
+            ),
+            decoration: InputDecoration(labelText: context.tr('Latitude')),
+            validator: (value) => _validate(value, 90),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _longitude,
+            keyboardType: const TextInputType.numberWithOptions(
+              signed: true,
+              decimal: true,
+            ),
+            decoration: InputDecoration(labelText: context.tr('Longitude')),
+            validator: (value) => _validate(value, 180),
+            onFieldSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const AppText('Cancel'),
+      ),
+      FilledButton(onPressed: _submit, child: const AppText('Use location')),
+    ],
+  );
 }

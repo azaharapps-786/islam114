@@ -1,3 +1,4 @@
+import '../../core/l10n/app_strings.dart';
 // lib/presentation/widgets/tafseer_language_dialog.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -12,9 +13,7 @@ class TafseerLanguageDialog extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Dialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(20.0),
         child: Column(
@@ -43,13 +42,7 @@ class TafseerLanguageDialog extends StatelessWidget {
               fontScale,
               theme,
             ),
-            _buildLanguageOption(
-              context,
-              'हिन्दी',
-              'hindi',
-              fontScale,
-              theme,
-            ),
+            _buildLanguageOption(context, 'हिन्दी', 'hindi', fontScale, theme),
             _buildLanguageOption(
               context,
               'العربية',
@@ -57,17 +50,11 @@ class TafseerLanguageDialog extends StatelessWidget {
               fontScale,
               theme,
             ),
-            _buildLanguageOption(
-              context,
-              'বাংলা',
-              'bengali',
-              fontScale,
-              theme,
-            ),
+            _buildLanguageOption(context, 'বাংলা', 'bengali', fontScale, theme),
             const SizedBox(height: 10),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(
+              child: AppText(
                 'Cancel',
                 style: TextStyle(
                   fontSize: 16 * fontScale,
@@ -82,12 +69,12 @@ class TafseerLanguageDialog extends StatelessWidget {
   }
 
   Widget _buildLanguageOption(
-      BuildContext context,
-      String displayName,
-      String languageCode,
-      double fontScale,
-      ThemeData theme,
-      ) {
+    BuildContext context,
+    String displayName,
+    String languageCode,
+    double fontScale,
+    ThemeData theme,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0),
       child: InkWell(
@@ -97,10 +84,7 @@ class TafseerLanguageDialog extends StatelessWidget {
           Navigator.pushNamed(
             context,
             '/surahList',
-            arguments: {
-              'language': languageCode,
-              'isTafseer': true,
-            },
+            arguments: {'language': languageCode, 'isTafseer': true},
           );
         },
         child: Container(

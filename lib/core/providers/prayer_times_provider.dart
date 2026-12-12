@@ -1,454 +1,394 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'
+    show AppLifecycleState, DateUtils, WidgetsBinding;
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest_10y.dart' as timezone_data;
+import 'package:timezone/timezone.dart' as timezone;
+
 import '../../data/models/prayer_times_model.dart';
+import '../enums/calculation_method.dart';
+import '../services/azan_player_service.dart';
+import '../services/azan_settings_service.dart';
 import '../services/location_service.dart';
 import '../services/prayer_times_service.dart';
-import '../services/azan_settings_service.dart';
-import '../services/azan_player_service.dart';
 
 class PrayerTimesProvider extends ChangeNotifier {
-  final PrayerTimesService _prayerTimesService = PrayerTimesService();
-  final LocationService _locationService = LocationService();
-  final AzanSettingsService _azanSettingsService = AzanSettingsService();
-  final AzanPlayerService _azanPlayerService = AzanPlayerService();
+  PrayerTimesProvider({
+    PrayerTimesService prayerTimesService = const PrayerTimesService(),
+    LocationService locationService = const LocationService(),
+  }) : _service = prayerTimesService,
+       _locationService = locationService;
 
-  List<PrayerTime> _prayerTimes = [];
-  List<PrayerTime> get prayerTimes => _prayerTimes;
+  final PrayerTimesService _service;
+  final LocationService _locationService;
+  final _azanSettings = AzanSettingsService();
+  AzanPlayerService get _azanPlayer => AzanPlayerService();
 
-  PrayerTime? _nextPrayer;
-  PrayerTime? get nextPrayer => _nextPrayer;
+  List<PrayerTime> _times = const [];
+  List<PrayerTime> get prayerTimes => _times;
+  PrayerTime? _next;
+  PrayerTime? get nextPrayer => _next;
+  DateTime? _nextInstant;
+  bool get nextIsTomorrow =>
+      _nextInstant != null && !_sameDay(_nextInstant!, today);
+  Timer? _timer;
+  String? _lastAzan;
+  static final bool _timeZonesReady = (() {
+    timezone_data.initializeTimeZones();
+    return true;
+  })();
+  timezone.Location? _timeZone;
+  String get timeZoneName => _timeZone?.name.replaceAll('_', ' ') ?? '';
 
-  DateTime _currentDate = DateTime.now();
-  DateTime get currentDate => _currentDate;
+  DateTime get _now =>
+      _timeZone == null ? DateTime.now() : timezone.TZDateTime.now(_timeZone!);
+  DateTime get today {
+    final now = _now;
+    return DateTime(now.year, now.month, now.day);
+  }
 
+  DateTime _date = DateUtils.dateOnly(DateTime.now());
+  DateTime get currentDate => _date;
+
+  LocationData? _location;
+  LocationData? get currentLocation => _location;
   String _locationName = '';
   String get locationName => _locationName;
+  bool _loading = false;
+  bool get isLoading => _loading;
+  String? _error;
+  String? get errorMessage => _error;
+  bool _disposed = false;
+  bool _initialized = false;
+  int _request = 0;
+  bool _hanafi = false;
+  bool get hanafi => _hanafi;
+  CalculationMethod _method = CalculationMethod.ummAlQura;
+  List<({String name, DateTime time})> _todayEvents = [];
+  bool _deviceLocation = false;
 
-  bool _isLoading = false;
-  bool get isLoading => _isLoading;
+  bool get azanEnabled => _azanSettings.azanEnabled;
+  Map<String, bool> get prayerAzanEnabled => _azanSettings.prayerAzanEnabled;
 
-  String? _errorMessage;
-  String? get errorMessage => _errorMessage;
-
-  LocationData? _currentLocation;
-  LocationData? get currentLocation => _currentLocation;
-
-  // Store the user's actual location separately
-  LocationData? _userActualLocation;
-  String _userActualLocationName = '';
-
-  // Add getters for Azan settings
-  bool get azanEnabled => _azanSettingsService.azanEnabled;
-  Map<String, bool> get prayerAzanEnabled => _azanSettingsService.prayerAzanEnabled;
-
-  Future<void> initialize() async {
-    debugPrint('Initializing PrayerTimesProvider');
-    _setLoading(true);
-    _errorMessage = null;
-
-    try {
-      // Check if we have cached location
-      final cachedLocation = await _prayerTimesService.getCachedLocation();
-      if (cachedLocation != null) {
-        debugPrint('Using cached location: ${cachedLocation.latitude}, ${cachedLocation.longitude}');
-        _currentLocation = cachedLocation;
-        _userActualLocation = cachedLocation; // Store as user's actual location
-        _locationName = await _locationService.getLocationName(
-          cachedLocation.latitude,
-          cachedLocation.longitude,
-        );
-        _userActualLocationName = _locationName; // Store the name
-        debugPrint('Location name: $_locationName');
-        await _loadPrayerTimes();
-      } else {
-        debugPrint('No cached location, getting current location');
-        // Get current location
-        final hasPermission = await _locationService.hasPermission();
-        if (!hasPermission) {
-          debugPrint('Requesting location permission');
-          final granted = await _locationService.requestPermission();
-          if (!granted) {
-            _errorMessage = 'Location permission is required to show prayer times';
-            _setLoading(false);
-            return;
-          }
-        }
-
-        final position = await _locationService.getCurrentPosition();
-        if (position != null) {
-          debugPrint('Got current position: ${position.latitude}, ${position.longitude}');
-          _currentLocation = LocationData(
-            latitude: position.latitude,
-            longitude: position.longitude,
-          );
-          _userActualLocation = _currentLocation; // Store as user's actual location
-          _locationName = await _locationService.getLocationName(
-            position.latitude,
-            position.longitude,
-          );
-          _userActualLocationName = _locationName; // Store the name
-          debugPrint('Location name: $_locationName');
-          await _loadPrayerTimes();
-        } else {
-          debugPrint('Could not get current position');
-          _errorMessage = 'Could not get your location';
-        }
-      }
-    } catch (e) {
-      debugPrint('Error initializing prayer times: $e');
-      _errorMessage = 'Error initializing prayer times: ${e.toString()}';
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  Future<void> _loadPrayerTimes({bool forceRefresh = false}) async {
-    if (_currentLocation == null) {
-      debugPrint('No location available, cannot load prayer times');
+  Future<void> initialize(CalculationMethod method) async {
+    if (_initialized) {
+      if (_method != method) await changeMethod(method);
       return;
     }
-
-    debugPrint('Loading prayer times for ${_currentLocation!.latitude}, ${_currentLocation!.longitude} for date ${_currentDate}');
-    _setLoading(true);
-    _errorMessage = null;
-
+    _initialized = true;
+    _method = method;
+    final request = ++_request;
     try {
-      PrayerTimesResponse? prayerTimesData;
-
-      // Always fetch from API when date changes
-      if (forceRefresh || !_isSameDay(_currentDate, DateTime.now())) {
-        debugPrint('Fetching prayer times from API for date ${_currentDate}');
-        prayerTimesData = await _prayerTimesService.getPrayerTimesByCoordinates(
-          _currentLocation!.latitude,
-          _currentLocation!.longitude,
-          date: _currentDate,
-        );
+      final prefs = await SharedPreferences.getInstance();
+      final storedLocation = await _service.getCachedLocation();
+      if (!_isCurrent(request)) return;
+      _hanafi = prefs.getBool('prayer_hanafi') ?? false;
+      _location = storedLocation;
+      _locationName =
+          prefs.getString('prayer_location_label') ??
+          (storedLocation == null ? '' : _label(storedLocation));
+      _deviceLocation = prefs.getBool('prayer_device_location') ?? false;
+      if (storedLocation != null) {
+        await _load();
       } else {
-        // Try to use cached data if not forcing refresh
-        if (await _prayerTimesService.isCacheValid()) {
-          debugPrint('Using cached prayer times');
-          prayerTimesData = await _prayerTimesService.getCachedPrayerTimes();
-        } else {
-          debugPrint('Fetching prayer times from API');
-          prayerTimesData = await _prayerTimesService.getPrayerTimesByCoordinates(
-            _currentLocation!.latitude,
-            _currentLocation!.longitude,
-            date: _currentDate,
-          );
-        }
+        _notify();
       }
-
-      if (prayerTimesData != null) {
-        debugPrint('Got prayer times data');
-        _processPrayerTimesData(prayerTimesData);
-      } else {
-        debugPrint('Could not load prayer times');
-        _errorMessage = 'Could not load prayer times';
-      }
-    } catch (e) {
-      debugPrint('Error loading prayer times: $e');
-      _errorMessage = 'Error loading prayer times: ${e.toString()}';
-    } finally {
-      _setLoading(false);
+    } catch (_) {
+      if (_isCurrent(request)) _notify();
     }
   }
 
-  void _processPrayerTimesData(PrayerTimesResponse data) {
-    final timings = data.data.timings;
-
-    // Create prayer times list
-    final List<PrayerTime> prayerTimesList = [
-      PrayerTime(name: 'Fajr', time: timings.fajr),
-      PrayerTime(name: 'Sunrise', time: timings.sunrise),
-      PrayerTime(name: 'Dhuhr', time: timings.dhuhr),
-      PrayerTime(name: 'Asr', time: timings.asr),
-      PrayerTime(name: 'Maghrib', time: timings.maghrib),
-      PrayerTime(name: 'Isha', time: timings.isha),
-    ];
-
-    // Calculate and add Tahajjud time
-    final updatedList = _calculateAndAddTahajjudTime(prayerTimesList);
-
-    // Find next prayer (only for today)
-    if (_isSameDay(_currentDate, DateTime.now())) {
-      _nextPrayer = _findNextPrayer(updatedList);
-
-      // Mark the next prayer in the list
-      _prayerTimes = updatedList.map((prayer) {
-        return PrayerTime(
-          name: prayer.name,
-          time: prayer.time,
-          isNext: prayer.name == _nextPrayer?.name,
-        );
-      }).toList();
-
-      // Check if we should play Azan
-      _checkAndPlayAzan();
-    } else {
-      _nextPrayer = null;
-      _prayerTimes = updatedList;
-    }
-
-    notifyListeners();
-  }
-
-  List<PrayerTime> _calculateAndAddTahajjudTime(List<PrayerTime> prayerTimesList) {
-    final fajrTimeStr = prayerTimesList.firstWhere(
-          (p) => p.name.toLowerCase() == 'fajr',
-      orElse: () => PrayerTime(name: '', time: ''),
-    ).time;
-
-    final ishaTimeStr = prayerTimesList.firstWhere(
-          (p) => p.name.toLowerCase() == 'isha',
-      orElse: () => PrayerTime(name: '', time: ''),
-    ).time;
-
-    if (fajrTimeStr.isNotEmpty && ishaTimeStr.isNotEmpty) {
-      try {
-        final fajrTime = _parseTime(fajrTimeStr);
-        final ishaTime = _parseTime(ishaTimeStr);
-
-        // Create DateTime objects for the current date's Isha and next day's Fajr
-        final currentDate = DateTime(_currentDate.year, _currentDate.month, _currentDate.day);
-
-        final ishaDateTime = currentDate.add(Duration(hours: ishaTime.hour, minutes: ishaTime.minute));
-        final fajrDateTime = currentDate.add(Duration(days: 1, hours: fajrTime.hour, minutes: fajrTime.minute));
-
-        // Calculate the duration between Isha and Fajr
-        final nightDuration = fajrDateTime.difference(ishaDateTime);
-
-        // Calculate Tahajjud time (2/3 of the night has passed)
-        final tahajjudDuration = Duration(
-          milliseconds: (nightDuration.inMilliseconds * 2 / 3).round(),
-        );
-
-        final tahajjudDateTime = ishaDateTime.add(tahajjudDuration);
-
-        // Format back to HH:mm
-        final tahajjudTimeStr = DateFormat('HH:mm').format(tahajjudDateTime);
-
-        // Find the index of Isha to insert Tahajjud right after it
-        final ishaIndex = prayerTimesList.indexWhere(
-              (p) => p.name.toLowerCase() == 'isha',
-        );
-
-        final newList = List<PrayerTime>.from(prayerTimesList);
-        final tahajjudPrayer = PrayerTime(
-          name: 'Tahajjud',
-          time: tahajjudTimeStr,
-          isNext: _nextPrayer?.name == 'Tahajjud',
-        );
-
-        if (ishaIndex != -1) {
-          newList.insert(ishaIndex + 1, tahajjudPrayer);
-        } else {
-          newList.add(tahajjudPrayer);
-        }
-
-        return newList;
-      } catch (e) {
-        debugPrint('Error calculating Tahajjud time: $e');
-        // If there's an error calculating Tahajjud, return the original list
-        return prayerTimesList;
-      }
-    }
-
-    return prayerTimesList;
-  }
-
-  TimeOfDay _parseTime(String timeStr) {
-    final parts = timeStr.split(':');
-    return TimeOfDay(
-      hour: int.parse(parts[0]),
-      minute: int.parse(parts[1]),
-    );
-  }
-
-  PrayerTime? _findNextPrayer(List<PrayerTime> prayerTimes) {
-    final now = TimeOfDay.now();
-    final nowInMinutes = now.hour * 60 + now.minute;
-
-    for (final prayer in prayerTimes) {
-      final parts = prayer.time.split(':');
-      final prayerInMinutes = int.parse(parts[0]) * 60 + int.parse(parts[1]);
-
-      if (prayerInMinutes > nowInMinutes) {
-        return prayer;
-      }
-    }
-
-    // If all prayers have passed, return the first prayer of the next day
-    return prayerTimes.isNotEmpty ? prayerTimes.first : null;
-  }
-
-  // Add this method to check and play Azan
-  void _checkAndPlayAzan() {
-    if (_nextPrayer == null) return;
-
-    final now = DateTime.now();
-    final prayerTime = _parseTime(_nextPrayer!.time);
-    final prayerDateTime = DateTime(
-        now.year, now.month, now.day,
-        prayerTime.hour, prayerTime.minute
-    );
-
-    // Calculate difference in seconds
-    final difference = prayerDateTime.difference(now).inSeconds;
-
-    // If it's time for the next prayer (within 1 minute)
-    if (difference >= 0 && difference <= 60) {
-      final prayerName = _nextPrayer!.name;
-      if (_azanSettingsService.isAzanEnabledForPrayer(prayerName)) {
-        _azanPlayerService.playAzan(prayerName: prayerName);
-      }
-    }
-  }
-
-  Future<void> refreshPrayerTimes() async {
-    // Reset to today's date when refreshing
-    debugPrint('Resetting date to today and refreshing prayer times');
-    _currentDate = DateTime.now();
-    await _loadPrayerTimes(forceRefresh: true);
-  }
+  String _label(LocationData position) =>
+      '${position.latitude.toStringAsFixed(3)}, ${position.longitude.toStringAsFixed(3)}';
 
   Future<void> refreshRegion() async {
-    debugPrint('Refreshing region - getting current device location');
-    _setLoading(true);
-    _errorMessage = null;
+    final request = ++_request;
+    _loading = true;
+    _error = null;
+    _notify();
+    try {
+      final position = await _locationService.locate();
+      if (!_isCurrent(request)) return;
+      await _setLocation(position.latitude, position.longitude, device: true);
+    } catch (error) {
+      if (!_isCurrent(request)) return;
+      _loading = false;
+      _error = error is LocationUnavailable
+          ? error.message
+          : 'Could not get your location. Try again or enter coordinates.';
+      _notify();
+    }
+  }
+
+  Future<void> updateLocation(double latitude, double longitude) =>
+      _setLocation(latitude, longitude, device: false);
+
+  Future<void> _setLocation(
+    double latitude,
+    double longitude, {
+    required bool device,
+  }) async {
+    if (!latitude.isFinite ||
+        latitude.abs() > 90 ||
+        !longitude.isFinite ||
+        longitude.abs() > 180)
+      return;
+    final location = LocationData(latitude: latitude, longitude: longitude);
+    _location = location;
+    _locationName = _label(location);
+    _deviceLocation = device;
+    _timeZone = null;
+    _date = today;
+    final loading = _load();
+    final request = _request;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!_isCurrent(request)) return;
+      await Future.wait([
+        prefs.setDouble('prayer_times_location_lat', latitude),
+        prefs.setDouble('prayer_times_location_lng', longitude),
+        prefs.setBool('prayer_device_location', device),
+        prefs.setString('prayer_location_label', _locationName),
+      ]);
+      final label = await _locationService.getLocationName(latitude, longitude);
+      if (!_disposed && identical(_location, location)) {
+        _locationName = label;
+        _notify();
+        await prefs.setString('prayer_location_label', label);
+      }
+    } catch (_) {
+      // The current location can still be used when saving fails.
+    }
+    await loading;
+  }
+
+  Future<void> changeDate(DateTime value) async {
+    final date = DateUtils.dateOnly(value);
+    if (date.isBefore(_offset(today, -7)) || date.isAfter(_offset(today, 7)))
+      return;
+    _date = date;
+    await _load();
+  }
+
+  Future<void> changeMethod(CalculationMethod method) async {
+    if (method == _method) return;
+    _method = method;
+    await _load();
+  }
+
+  Future<void> changeSchool(bool value) async {
+    if (_hanafi == value) return;
+    _hanafi = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('prayer_hanafi', value);
+    } catch (_) {
+      // Keep using the selected school for the current session.
+    }
+    if (!_disposed) await _load();
+  }
+
+  Future<void> refreshPrayerTimes() => _load(refresh: true);
+
+  Future<void> _load({bool refresh = false}) async {
+    final location = _location;
+    final request = ++_request;
+    _error = null;
+    _times = [];
+    _todayEvents = [];
+    _next = null;
+    _nextInstant = null;
+    _timer?.cancel();
+    _loading = location != null;
+    _notify();
+    if (location == null) return;
+
+    var date = _date;
+    final method = _method;
+    final school = _hanafi;
+    Future<PrayerTimesResponse?> fetch(DateTime day, {bool renew = false}) =>
+        _service.getPrayerTimesByCoordinates(
+          location.latitude,
+          location.longitude,
+          date: day,
+          method: method,
+          hanafi: school,
+          refresh: renew,
+        );
 
     try {
-      // Check if we have location permission
-      final hasPermission = await _locationService.hasPermission();
-      if (!hasPermission) {
-        debugPrint('Requesting location permission');
-        final granted = await _locationService.requestPermission();
-        if (!granted) {
-          _errorMessage = 'Location permission is required to show prayer times';
-          _setLoading(false);
+      final wasToday = _sameDay(date, today);
+      var result = await fetch(date, renew: refresh);
+      if (!_isCurrent(request)) return;
+      if (result == null) {
+        _error =
+            'Prayer times could not be loaded. Check your connection and try again.';
+        return;
+      }
+      if (_timeZonesReady)
+        _timeZone = timezone.getLocation(result.data.meta.timezone);
+      // A remote location can be on a different calendar day from the device.
+      if (wasToday && !_sameDay(date, today)) {
+        date = _date = today;
+        result = await fetch(date);
+        if (!_isCurrent(request)) return;
+        if (result == null) {
+          _error = 'Prayer times are unavailable for this date.';
           return;
         }
       }
 
-      // Get fresh current position
-      final position = await _locationService.getCurrentPosition();
-      if (position != null) {
-        debugPrint('Got current position: ${position.latitude}, ${position.longitude}');
-
-        // Update both current location and user's actual location
-        _currentLocation = LocationData(
-          latitude: position.latitude,
-          longitude: position.longitude,
-        );
-        _userActualLocation = _currentLocation;
-
-        // Get location name
-        _locationName = await _locationService.getLocationName(
-          position.latitude,
-          position.longitude,
-        );
-        _userActualLocationName = _locationName;
-
-        debugPrint('Location name: $_locationName');
-
-        // Load prayer times for the new location
-        await _loadPrayerTimes(forceRefresh: true);
-      } else {
-        debugPrint('Could not get current position');
-        _errorMessage = 'Could not get your location';
+      final current = result.data.timings;
+      _times = [
+        PrayerTime(name: 'Fajr', time: current.fajr),
+        PrayerTime(name: 'Sunrise', time: current.sunrise),
+        PrayerTime(name: 'Dhuhr', time: current.dhuhr),
+        PrayerTime(name: 'Asr', time: current.asr),
+        PrayerTime(name: 'Maghrib', time: current.maghrib),
+        PrayerTime(name: 'Isha', time: current.isha),
+      ];
+      final isToday = _sameDay(date, today);
+      if (isToday) {
+        _todayEvents = [
+          for (final time in _times)
+            if (time.name != 'Sunrise')
+              (name: time.name, time: _instant(date, time.time)),
+        ];
+        _updateNext();
+        _timer = Timer.periodic(const Duration(seconds: 10), (_) => _tick());
       }
-    } catch (e) {
-      debugPrint('Error refreshing region: $e');
-      _errorMessage = 'Error refreshing region: ${e.toString()}';
+      _loading = false;
+      _notify();
+      final tomorrow = _offset(date, 1);
+      final nextDay = await fetch(tomorrow);
+      if (!_isCurrent(request) || nextDay == null) return;
+      final nextFajr = _instant(tomorrow, nextDay.data.timings.fajr);
+      final maghrib = _instant(date, current.maghrib);
+      final night = nextFajr.difference(maghrib);
+      if (!night.isNegative) {
+        final lastThird = maghrib.add(
+          Duration(seconds: night.inSeconds * 2 ~/ 3),
+        );
+        _times = [
+          ..._times,
+          PrayerTime(
+            name: 'Last third of night',
+            time: DateFormat('HH:mm').format(lastThird),
+          ),
+        ];
+      }
+      if (isToday) {
+        _todayEvents.add((name: 'Fajr', time: nextFajr));
+        _updateNext();
+      }
+    } catch (_) {
+      if (_isCurrent(request) && _times.isEmpty) {
+        _error = 'Prayer times could not be read for these coordinates.';
+      }
     } finally {
-      _setLoading(false);
+      if (_isCurrent(request)) {
+        _loading = false;
+        _notify();
+      }
     }
   }
 
-  Future<void> changeDate(DateTime newDate) async {
-    // Limit to 7 days before and after today
-    final today = DateTime.now();
-    final minDate = today.subtract(const Duration(days: 7));
-    final maxDate = today.add(const Duration(days: 7));
+  DateTime _instant(DateTime day, String time) {
+    final match = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(time);
+    if (match == null) throw const FormatException('Unrecognized prayer time');
+    final hour = int.parse(match[1]!);
+    final minute = int.parse(match[2]!);
+    if (hour > 23 || minute > 59)
+      throw const FormatException('Invalid prayer time');
+    return timezone.TZDateTime(
+      _timeZone!,
+      day.year,
+      day.month,
+      day.day,
+      hour,
+      minute,
+    );
+  }
 
-    if (newDate.isBefore(minDate) || newDate.isAfter(maxDate)) {
-      _errorMessage = 'Date is outside the allowed range (7 days before/after today)';
-      notifyListeners();
+  void _updateNext() {
+    final now = _now;
+    final upcoming = _todayEvents
+        .where((event) => event.time.isAfter(now))
+        .firstOrNull;
+    _nextInstant = upcoming?.time;
+    _next = upcoming == null
+        ? null
+        : PrayerTime(
+            name: upcoming.name,
+            time: DateFormat('HH:mm').format(upcoming.time),
+          );
+  }
+
+  void _tick() {
+    if (_disposed) return;
+    final previous = _nextInstant;
+    final now = _now;
+    if (_deviceLocation &&
+        azanEnabled &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      for (final event in _todayEvents) {
+        final delay = now.difference(event.time).inSeconds;
+        final key = '${event.name}:${event.time.millisecondsSinceEpoch}';
+        if (delay >= 0 &&
+            delay < 20 &&
+            _lastAzan != key &&
+            _azanSettings.isAzanEnabledForPrayer(event.name)) {
+          _lastAzan = key;
+          unawaited(_playAzan(event.name));
+          break;
+        }
+      }
+    }
+    if (!_sameDay(_date, now)) {
+      _date = today;
+      unawaited(_load());
       return;
     }
-
-    debugPrint('Changing date from $_currentDate to $newDate');
-    _currentDate = newDate;
-
-    // Always fetch new data when date changes
-    await _loadPrayerTimes(forceRefresh: true);
-  }
-
-  Future<void> updateLocation(double latitude, double longitude) async {
-    debugPrint('Updating location to: $latitude, $longitude');
-    _currentLocation = LocationData(latitude: latitude, longitude: longitude);
-    _locationName = await _locationService.getLocationName(latitude, longitude);
-    debugPrint('New location name: $_locationName');
-    await _loadPrayerTimes(forceRefresh: true);
+    _updateNext();
+    if (previous != _nextInstant) _notify();
   }
 
   Future<void> setAzanEnabled(bool enabled) async {
-    await _azanSettingsService.setAzanEnabled(enabled);
-    notifyListeners();
+    await _azanSettings.setAzanEnabled(enabled);
+    _notify();
   }
 
   Future<void> setPrayerAzanEnabled(String prayer, bool enabled) async {
-    await _azanSettingsService.setPrayerAzanEnabled(prayer, enabled);
-    notifyListeners();
+    await _azanSettings.setPrayerAzanEnabled(prayer, enabled);
+    _notify();
   }
 
-  Future<void> playTestAzan({String prayerName = ''}) async {
-    debugPrint('Playing test Azan for prayer: $prayerName');
+  Future<void> _playAzan(String prayer) async {
     try {
-      await _azanPlayerService.playAzan(prayerName: prayerName);
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Error in playTestAzan: $e');
+      await _azanPlayer.playAzan(prayerName: prayer);
+    } catch (_) {
+      // A platform audio failure does not interrupt the schedule.
     }
   }
 
-  Future<void> pauseTestAzan() async {
-    debugPrint('Pausing test Azan');
-    try {
-      await _azanPlayerService.pauseAzan();
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Error in pauseTestAzan: $e');
-    }
+  bool _isCurrent(int request) => !_disposed && _request == request;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
   }
 
-  Future<void> stopTestAzan() async {
-    debugPrint('Stopping test Azan');
-    try {
-      await _azanPlayerService.stopAzan();
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Error in stopTestAzan: $e');
-    }
-  }
+  DateTime _offset(DateTime day, int offset) =>
+      DateTime(day.year, day.month, day.day + offset);
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
-  Future<bool> doesAzanFileExist() async {
-    return await _azanPlayerService.doesAzanFileExist();
-  }
-
-  void clearError() {
-    _errorMessage = null;
-    notifyListeners();
-  }
-
-  void _setLoading(bool loading) {
-    _isLoading = loading;
-    notifyListeners();
-  }
-
-  bool _isSameDay(DateTime date1, DateTime date2) {
-    return date1.year == date2.year &&
-        date1.month == date2.month &&
-        date1.day == date2.day;
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
   }
 }

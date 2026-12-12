@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:haptic_feedback/haptic_feedback.dart';
 import '../../core/services/settings_service.dart';
 import 'niyat_details_page.dart';
 
@@ -9,9 +8,9 @@ class NiyatListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final String selectedLanguage = args?['language'] ?? 'english';
-    final double fontScale = Provider.of<SettingsService>(context).fontScale;
+    final settings = context.watch<SettingsService>();
+    final selectedLanguage = settings.selectedLanguage;
+    final fontScale = settings.fontScale;
 
     // Comprehensive Translation Map
     final Map<String, Map<String, dynamic>> uiLabels = {
@@ -41,7 +40,7 @@ class NiyatListPage extends StatelessWidget {
           'tasbeeh': 'Prayer of Forgiveness',
           'hajat': 'Prayer for Need',
           'ishraq': 'Post-Sunrise Prayer',
-        }
+        },
       },
       'hindi': {
         'header': 'नियत (इरादा)',
@@ -69,7 +68,7 @@ class NiyatListPage extends StatelessWidget {
           'tasbeeh': 'क्षमा की नमाज़',
           'hajat': 'ज़रूरत के लिए नमाज़',
           'ishraq': 'सूर्योदय के बाद की नमाज़',
-        }
+        },
       },
       'bengali': {
         'header': 'নিয়ত (উদ্দেশ্য)',
@@ -97,7 +96,7 @@ class NiyatListPage extends StatelessWidget {
           'tasbeeh': 'ক্ষমা প্রার্থনার নামাজ',
           'hajat': 'প্রয়োজনের নামাজ',
           'ishraq': 'সূর্যোদয়ের পরের নামাজ',
-        }
+        },
       },
       'assamese': {
         'header': 'নিয়ত (অভিপ্ৰায়)',
@@ -125,178 +124,97 @@ class NiyatListPage extends StatelessWidget {
           'tasbeeh': 'ক্ষমাৰ নামাজ',
           'hajat': 'প্ৰয়োজনৰ নামাজ',
           'ishraq': 'সূৰ্যোদয়ৰ পাছৰ নামাজ',
-        }
+        },
       },
     };
 
-    final labels = uiLabels[selectedLanguage.toLowerCase()] ?? uiLabels['english']!;
+    final labels =
+        uiLabels[selectedLanguage.toLowerCase()] ?? uiLabels['english']!;
     final titles = labels['titles'] as Map<String, String>;
     final subs = labels['subs'] as Map<String, String>;
 
+    final theme = Theme.of(context);
+    final groups = [
+      (
+        labels['special'] as String,
+        Icons.star_outline,
+        [
+          ('Eid-ul-Fitr', 'Eid-ul-Fitr', ''),
+          ('Eid-ul-Adha', 'Eid-ul-Adha', ''),
+          ('Janaza Niyat (Male Deceased)', 'Janaza Male', ''),
+          ('Janaza Niyat (Female Deceased)', 'Janaza Female', ''),
+        ],
+      ),
+      (
+        labels['fard'] as String,
+        Icons.mosque_outlined,
+        [
+          for (final (id, count) in [
+            ('Fajr Prayer', 2),
+            ('Zuhr Prayer', 4),
+            ('Asr Prayer', 4),
+            ('Maghrib Prayer', 3),
+            ('Isha Prayer', 4),
+          ])
+            (id, id, '$count ${labels['fard_sub']}'),
+        ],
+      ),
+      (
+        labels['sunnah'] as String,
+        Icons.auto_awesome_outlined,
+        [
+          for (final (id, note) in [
+            ('Tahajjud', 'tahajjud'),
+            ('Salat-al-Tasbeeh', 'tasbeeh'),
+            ('Salat-al-Hajat', 'hajat'),
+            ('Ishraq Prayer', 'ishraq'),
+          ])
+            (id, id, subs[note] ?? ''),
+        ],
+      ),
+    ];
+
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF063B3B), Color(0xFF0A4D4D), Color(0xFFF0F7F0)],
-            stops: [0.0, 0.3, 1.0],
-          ),
-        ),
-        child: SafeArea(
-          child: CustomScrollView(
-            physics: const BouncingScrollPhysics(),
-            slivers: [
-              _buildHeader(context, fontScale, labels['header']!),
-
-              _buildSectionHeader(labels['special']!, Icons.star_rounded, fontScale),
-              _buildNiyatGrid([
-                {'id': 'Eid-ul-Fitr', 'title': titles['Eid-ul-Fitr'], 'icon': Icons.celebration_rounded, 'color': Colors.orange},
-                {'id': 'Eid-ul-Adha', 'title': titles['Eid-ul-Adha'], 'icon': Icons.festival_rounded, 'color': Colors.deepOrange},
-                // Updated IDs to match your getNiyatData Map keys exactly
-                // Male Janaza
-                // Male Janaza
-                {
-                  'id': 'Janaza Niyat (Male Deceased)',
-                  'title': titles['Janaza Male'],
-                  'icon': Icons.account_box_rounded, // Boxed portrait look, very formal
-                  'color': Colors.blueGrey.shade300,
-                },
-
-// Female Janaza
-                {
-                  'id': 'Janaza Niyat (Female Deceased)',
-                  'title': titles['Janaza Female'],
-                  'icon': Icons.portrait_rounded, // Slightly softer, elegant frame
-                  'color': Colors.blueGrey.shade100,
-                },
-              ], fontScale, selectedLanguage),
-
-              _buildSectionHeader(labels['fard']!, Icons.wb_sunny_rounded, fontScale),
-              _buildNiyatList([
-                {'id': 'Fajr Prayer', 'title': titles['Fajr Prayer'], 'subtitle': '2 ${labels['fard_sub']}'},
-                {'id': 'Zuhr Prayer', 'title': titles['Zuhr Prayer'], 'subtitle': '4 ${labels['fard_sub']}'},
-                {'id': 'Asr Prayer', 'title': titles['Asr Prayer'], 'subtitle': '4 ${labels['fard_sub']}'},
-                {'id': 'Maghrib Prayer', 'title': titles['Maghrib Prayer'], 'subtitle': '3 ${labels['fard_sub']}'},
-                {'id': 'Isha Prayer', 'title': titles['Isha Prayer'], 'subtitle': '4 ${labels['fard_sub']}'},
-              ], fontScale, selectedLanguage),
-
-              _buildSectionHeader(labels['sunnah']!, Icons.auto_awesome_rounded, fontScale),
-              _buildNiyatList([
-                {'id': 'Tahajjud', 'title': titles['Tahajjud'], 'subtitle': subs['tahajjud']},
-                {'id': 'Salat-al-Tasbeeh', 'title': titles['Salat-al-Tasbeeh'], 'subtitle': subs['tasbeeh']},
-                {'id': 'Salat-al-Hajat', 'title': titles['Salat-al-Hajat'], 'subtitle': subs['hajat']},
-                {'id': 'Ishraq Prayer', 'title': titles['Ishraq Prayer'], 'subtitle': subs['ishraq']},
-              ], fontScale, selectedLanguage),
-
-              const SliverToBoxAdapter(child: SizedBox(height: 40)),
+      appBar: AppBar(title: Text(labels['header'] as String)),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              for (final (heading, icon, entries) in groups) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+                  child: Text(heading, style: theme.textTheme.titleMedium),
+                ),
+                Card(
+                  child: Column(
+                    children: [
+                      for (final (id, title, note) in entries)
+                        ListTile(
+                          leading: Icon(icon, color: theme.colorScheme.primary),
+                          title: Text(
+                            titles[title] ?? title,
+                            style: TextStyle(fontSize: 16 * fontScale),
+                          ),
+                          subtitle: note.isEmpty ? null : Text(note),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => NiyatDetailsPage(
+                                title: id,
+                                language: selectedLanguage,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  // --- Helper Methods remain identical to your original code ---
-
-  Widget _buildHeader(BuildContext context, double fontScale, String title) {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            IconButton(
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-              padding: EdgeInsets.zero,
-              alignment: Alignment.centerLeft,
-            ),
-            const SizedBox(height: 20),
-            Text(title, style: TextStyle(fontSize: (28 * fontScale).clamp(24.0, 34.0), fontWeight: FontWeight.w900, color: Colors.white)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title, IconData icon, double fontScale) {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-        child: Row(
-          children: [
-            Icon(icon, color: Colors.white70, size: 20),
-            const SizedBox(width: 8),
-            Text(title.toUpperCase(), style: TextStyle(color: Colors.white.withOpacity(0.9), fontWeight: FontWeight.bold, fontSize: (12 * fontScale).clamp(10.0, 14.0))),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNiyatGrid(List<Map<String, dynamic>> items, double fontScale, String lang) {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2, // Changed to 2 to accommodate Janaza labels better
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.6
-        ),
-        delegate: SliverChildBuilderDelegate((context, index) {
-          final item = items[index];
-          return InkWell(
-            onTap: () {
-              Haptics.vibrate(HapticsType.light);
-              Navigator.push(context, MaterialPageRoute(builder: (context) => NiyatDetailsPage(title: item['id'], language: lang)));
-            },
-            child: Container(
-              decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white12)),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(item['icon'], color: item['color'], size: 28),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                    child: Text(item['title'], textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 13 * fontScale, fontWeight: FontWeight.w500)),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-          childCount: items.length,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNiyatList(List<Map<String, dynamic>> items, double fontScale, String lang) {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate((context, index) {
-          final item = items[index];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Container(
-              decoration: BoxDecoration(color: Colors.white.withOpacity(0.9), borderRadius: BorderRadius.circular(24)),
-              child: ListTile(
-                title: Text(item['title'], style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(item['subtitle']),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                onTap: () {
-                  Haptics.vibrate(HapticsType.light);
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => NiyatDetailsPage(title: item['id'], language: lang)));
-                },
-              ),
-            ),
-          );
-        },
-          childCount: items.length,
         ),
       ),
     );

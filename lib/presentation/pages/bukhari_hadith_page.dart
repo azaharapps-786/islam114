@@ -1,14 +1,63 @@
-// lib/presentation/pages/bukhari_hadith_page.dart
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import '../../core/l10n/app_strings.dart';
 import 'dart:convert';
-import 'dart:async';
-import 'package:flutter/services.dart';
 
-import 'package:islam114/main.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+
 import '../../core/services/settings_service.dart';
 import '../widgets/hadith_card.dart';
-import '../widgets/hadith_chapter_list_item.dart';
+
+typedef _Hadith = ({int number, String arabic, String text, String narrator});
+typedef _Chapter = ({
+  int number,
+  String title,
+  String arabic,
+  List<_Hadith> hadiths,
+});
+
+Future<List<_Chapter>>? _cachedBukhari;
+
+Future<List<_Chapter>> _loadBukhari() async {
+  final current = _cachedBukhari ??= () async {
+    final text = await rootBundle.loadString(
+      'assets/data/sahih_al_bukhari.json',
+      cache: false,
+    );
+    return compute(_indexHadiths, text);
+  }();
+  try {
+    return await current;
+  } catch (_) {
+    if (identical(_cachedBukhari, current)) _cachedBukhari = null;
+    rethrow;
+  }
+}
+
+List<_Chapter> _indexHadiths(String text) {
+  final data = jsonDecode(text) as Map<String, dynamic>;
+  final groups = <int, List<_Hadith>>{};
+  for (final entry in (data['hadiths'] as List).cast<Map<String, dynamic>>()) {
+    final english = entry['english'] as Map<String, dynamic>;
+    groups.putIfAbsent(entry['chapterId'] as int, () => []).add((
+      number: (entry['idInBook'] ?? entry['id']) as int,
+      arabic: entry['arabic'] as String,
+      text: english['text'] as String,
+      narrator: english['narrator'] as String? ?? '',
+    ));
+  }
+  return [
+    for (final entry in (data['chapters'] as List).cast<Map<String, dynamic>>())
+      (
+        number: entry['id'] as int,
+        title: entry['english'] as String,
+        arabic: entry['arabic'] as String,
+        hadiths: groups[entry['id']] ?? const [],
+      ),
+  ];
+}
 
 class BukhariHadithPage extends StatefulWidget {
   const BukhariHadithPage({super.key});
@@ -17,544 +66,184 @@ class BukhariHadithPage extends StatefulWidget {
   State<BukhariHadithPage> createState() => _BukhariHadithPageState();
 }
 
-class _BukhariHadithPageState extends State<BukhariHadithPage>
-    with TickerProviderStateMixin, RouteAware, WidgetsBindingObserver {
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-
-  List<Map<String, dynamic>> _chapters = [];
-  List<Map<String, dynamic>> _filteredChapters = [];
-  List<Map<String, dynamic>> _hadiths = [];
-  List<Map<String, dynamic>> _filteredHadiths = [];
-  bool _isLoading = true;
-  bool _isSearching = false;
-  final TextEditingController _searchController = TextEditingController();
-
-  final ScrollController _chaptersScrollController = ScrollController();
-  final ScrollController _hadithsScrollController = ScrollController();
-
-  double _chaptersScrollPosition = 0.0;
-  double _hadithsScrollPosition = 0.0;
-
-  int? _selectedChapterId;
-  String _searchQuery = '';
-  Map<String, dynamic>? _metadata;
-  Map<String, dynamic>? _fullJsonData;
-
-  static const String _bookKey = 'bukhari';
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
-    );
-    _animationController.forward();
-
-    _chaptersScrollController.addListener(() {
-      if (_chaptersScrollController.hasClients) {
-        _chaptersScrollPosition = _chaptersScrollController.offset;
-      }
-    });
-    _hadithsScrollController.addListener(() {
-      if (_hadithsScrollController.hasClients) {
-        _hadithsScrollPosition = _hadithsScrollController.offset;
-      }
-    });
-
-    _loadData();
-
-    _searchController.addListener(() {
-      setState(() {
-        _searchQuery = _searchController.text;
-        _filterContent();
-      });
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute is PageRoute) {
-      routeObserver.subscribe(this, modalRoute as PageRoute<dynamic>);
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.resumed) {
-      _animationController.reset();
-      _animationController.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _animationController.dispose();
-    _searchController.dispose();
-    _chaptersScrollController.dispose();
-    _hadithsScrollController.dispose();
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute is PageRoute) {
-      routeObserver.unsubscribe(this);
-    }
-    super.dispose();
-  }
-
-  @override
-  void didPopNext() {
-    _animationController.reset();
-    _animationController.forward();
-  }
-
-  Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      final String jsonString = await rootBundle.loadString('assets/data/sahih_al_bukhari.json');
-      final data = json.decode(jsonString);
-      _fullJsonData = data;
-
-      if (data['chapters'] != null) {
-        setState(() {
-          _metadata = data['metadata'];
-          _chapters = List<Map<String, dynamic>>.from(data['chapters']);
-          _filteredChapters = List<Map<String, dynamic>>.from(_chapters);
-          _isLoading = false;
-        });
-      } else {
-        throw Exception('No chapters found in JSON');
-      }
-    } catch (e) {
-      debugPrint('Error loading data: $e');
-      setState(() {
-        _isLoading = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading data: $e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _loadHadiths(int chapterId) async {
-    if (_chaptersScrollController.hasClients) {
-      _chaptersScrollPosition = _chaptersScrollController.offset;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _selectedChapterId = chapterId;
-    });
-
-    try {
-      if (_fullJsonData == null) {
-        final String jsonString = await rootBundle.loadString('assets/data/sahih_al_bukhari.json');
-        _fullJsonData = json.decode(jsonString);
-      }
-
-      if (_fullJsonData!['hadiths'] != null) {
-        final List<Map<String, dynamic>> allHadiths = List<Map<String, dynamic>>.from(_fullJsonData!['hadiths']);
-
-        final List<Map<String, dynamic>> chapterHadiths = allHadiths.where((hadith) {
-          final hadithChapterId = hadith['chapterId'];
-          if (hadithChapterId == null) return false;
-
-          int hadithChapterIdInt;
-          if (hadithChapterId is int) {
-            hadithChapterIdInt = hadithChapterId;
-          } else if (hadithChapterId is String) {
-            hadithChapterIdInt = int.tryParse(hadithChapterId) ?? -1;
-          } else {
-            hadithChapterIdInt = int.tryParse(hadithChapterId.toString()) ?? -1;
-          }
-
-          return hadithChapterIdInt == chapterId;
-        }).toList();
-
-        setState(() {
-          _hadiths = chapterHadiths;
-          _filteredHadiths = List<Map<String, dynamic>>.from(_hadiths);
-          _isLoading = false;
-        });
-
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_hadithsScrollController.hasClients && _hadithsScrollPosition > 0) {
-            _hadithsScrollController.jumpTo(_hadithsScrollPosition);
-          }
-        });
-      } else {
-        throw Exception('No hadiths found in JSON');
-      }
-    } catch (e) {
-      debugPrint('Error loading hadiths: $e');
-      setState(() {
-        _isLoading = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading hadiths: $e')),
-        );
-      }
-    }
-  }
-
-  void _filterContent() {
-    if (_searchQuery.isEmpty) {
-      setState(() {
-        _filteredChapters = List<Map<String, dynamic>>.from(_chapters);
-        _filteredHadiths = List<Map<String, dynamic>>.from(_hadiths);
-        _isSearching = false;
-      });
-      return;
-    }
-
-    setState(() {
-      _isSearching = true;
-      final query = _searchQuery.toLowerCase();
-
-      _filteredChapters = _chapters.where((chapter) {
-        final title = chapter['english']?.toString().toLowerCase() ?? '';
-        final titleAr = chapter['arabic']?.toString().toLowerCase() ?? '';
-        final chapterNum = chapter['id']?.toString().toLowerCase() ??
-            chapter['chapterNumber']?.toString().toLowerCase() ??
-            chapter['number']?.toString().toLowerCase() ?? '';
-
-        return title.contains(query) ||
-            titleAr.contains(query) ||
-            chapterNum.contains(query);
-      }).toList();
-
-      if (_selectedChapterId != null) {
-        _filteredHadiths = _hadiths.where((hadith) {
-          final text = hadith['english']?.toString().toLowerCase() ?? '';
-          final textAr = hadith['arabic']?.toString().toLowerCase() ?? '';
-          final hadithNum = hadith['number']?.toString().toLowerCase() ??
-              hadith['hadithNumber']?.toString().toLowerCase() ??
-              hadith['id']?.toString().toLowerCase() ?? '';
-          final narrator = hadith['narrator']?.toString().toLowerCase() ?? '';
-
-          return text.contains(query) ||
-              textAr.contains(query) ||
-              hadithNum.contains(query) ||
-              narrator.contains(query);
-        }).toList();
-      }
-    });
-  }
-
-  void _selectChapter(int chapterId) {
-    _hadithsScrollPosition = 0.0;
-    _loadHadiths(chapterId);
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
-    setState(() {
-      _searchQuery = '';
-      _filterContent();
-    });
-  }
-
-  void _backToChapters() {
-    if (_hadithsScrollController.hasClients) {
-      _hadithsScrollPosition = _hadithsScrollController.offset;
-    }
-
-    setState(() {
-      _selectedChapterId = null;
-    });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_chaptersScrollController.hasClients) {
-        _chaptersScrollController.jumpTo(_chaptersScrollPosition);
-      }
-    });
-  }
-
-  Future<bool> _onWillPop() async {
-    if (_selectedChapterId != null) {
-      _backToChapters();
-      return false;
-    }
-    return true;
-  }
-
-  int _extractIntSafely(dynamic value, int fallback) {
-    if (value == null) return fallback;
-    if (value is int) return value;
-    if (value is String) return int.tryParse(value) ?? fallback;
-    return int.tryParse(value.toString()) ?? fallback;
-  }
-
-  void _showArabicSettingsDialog(BuildContext context) {
-    final settings = Provider.of<SettingsService>(context, listen: false);
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Arabic Text Settings'),
-              content: SwitchListTile(
-                title: const Text('Show Arabic Text'),
-                subtitle: const Text('Enable/disable Arabic hadith text'),
-                value: settings.showArabic,
-                onChanged: (value) {
-                  setDialogState(() {});
-                  settings.setShowArabic(value);
-                },
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Close'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
+class _BukhariHadithPageState extends State<BukhariHadithPage> {
+  Future<List<_Chapter>> _chapters = _loadBukhari();
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final double fontScale = Provider.of<SettingsService>(context).fontScale;
-    final settings = Provider.of<SettingsService>(context);
-    final theme = Theme.of(context);
-
-    return WillPopScope(
-      onWillPop: _onWillPop,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            _metadata != null
-                ? '${_metadata!['english']['title']}'
-                : 'Sahih al-Bukhari',
-            style: TextStyle(fontSize: 18 * fontScale),
-          ),
-          backgroundColor: theme.colorScheme.primary,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          automaticallyImplyLeading: true,
-          leading: Navigator.canPop(context)
-              ? IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () {
-              if (_selectedChapterId != null) {
-                _backToChapters();
-              } else {
-                Navigator.of(context).pop();
-              }
-            },
-            tooltip: _selectedChapterId != null
-                ? 'Back to Chapters'
-                : 'Back to Home',
-          )
-              : null,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.settings),
-              onPressed: () => _showArabicSettingsDialog(context),
-              tooltip: 'Settings',
-            ),
-          ],
-        ),
-        body: Container(
-          color: settings.backgroundColor,
-          child: FadeTransition(
-            opacity: _fadeAnimation,
-            child: Column(
-              children: [
-                // Search Bar
-                Container(
-                  padding: const EdgeInsets.all(16.0),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: _selectedChapterId == null
-                          ? 'Search chapters (e.g., 40, prayer, fasting)...'
-                          : 'Search hadiths (e.g., 100, prophet, narrated)...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: _clearSearch,
-                      )
-                          : null,
-                      filled: true,
-                      fillColor: theme.cardColor,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12.0),
-                        borderSide: BorderSide.none,
+    final settings = context.watch<SettingsService>();
+    return Scaffold(
+      appBar: AppBar(title: const AppText('Sahih al-Bukhari')),
+      body: _HadithLayout(
+        hint: 'Search chapter title or number',
+        onSearch: (query) => setState(() => _query = query),
+        child: FutureBuilder<List<_Chapter>>(
+          future: _chapters,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(
+                child: CircularProgressIndicator(
+                  semanticsLabel: 'Loading hadith chapters',
+                ),
+              );
+            }
+            if (snapshot.hasError) {
+              return Center(
+                child: OutlinedButton(
+                  onPressed: () => setState(() => _chapters = _loadBukhari()),
+                  child: const AppText('Retry loading chapters'),
+                ),
+              );
+            }
+            final number = int.tryParse(_query);
+            final chapters = snapshot.requireData.where((chapter) {
+              return number != null
+                  ? chapter.number == number
+                  : chapter.title.toLowerCase().contains(_query) ||
+                        chapter.arabic.contains(_query);
+            }).toList();
+            if (chapters.isEmpty)
+              return const Center(child: AppText('No matching chapters.'));
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              itemCount: chapters.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final chapter = chapters[index];
+                final mark = settings.getLastReadHadith(
+                  'bukhari',
+                  chapter.number,
+                );
+                return Card(
+                  child: ListTile(
+                    leading: CircleAvatar(child: Text('${chapter.number}')),
+                    title: Text(chapter.title),
+                    subtitle: Text(
+                      mark == null
+                          ? '${chapter.hadiths.length} narrations'
+                          : 'Resume at hadith ${mark['itemNumber']}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _ChapterPage(
+                          chapter: chapter,
+                          initialNumber: mark?['itemNumber'] as int?,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                // Main Content
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _selectedChapterId == null
-                      ? _buildChaptersList(fontScale, theme)
-                      : _buildHadithsList(fontScale, theme, settings.showArabic),
-                ),
-              ],
-            ),
-          ),
+                );
+              },
+            );
+          },
         ),
       ),
     );
   }
+}
 
-  Widget _buildChaptersList(double fontScale, ThemeData theme) {
-    if (_filteredChapters.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.menu_book,
-              size: 64 * fontScale,
-              color: Colors.grey.withOpacity(0.3),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _searchQuery.isNotEmpty ? 'No chapters found for "$_searchQuery"' : 'No chapters found',
-              style: TextStyle(
-                fontSize: 18 * fontScale,
-                color: Colors.grey.withOpacity(0.6),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Try searching with chapter number or keywords',
-              style: TextStyle(
-                fontSize: 14 * fontScale,
-                color: Colors.grey.withOpacity(0.6),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    }
+class _ChapterPage extends StatefulWidget {
+  const _ChapterPage({required this.chapter, required this.initialNumber});
 
-    return ListView.builder(
-      key: const PageStorageKey<String>('chapters_list'),
-      controller: _chaptersScrollController,
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      itemCount: _filteredChapters.length,
-      itemBuilder: (context, index) {
-        final chapter = _filteredChapters[index];
-        final chapterId = _extractIntSafely(
-            chapter['id'] ?? chapter['chapterNumber'] ?? chapter['number'],
-            index + 1
-        );
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          child: HadithChapterListItem(
-            chapterId: chapterId,
-            titleAr: chapter['arabic']?.toString() ?? '',
-            titleEn: chapter['english']?.toString() ?? '',
-            fontScale: fontScale,
-            onTap: () => _selectChapter(chapterId),
+  final _Chapter chapter;
+  final int? initialNumber;
+
+  @override
+  State<_ChapterPage> createState() => _ChapterPageState();
+}
+
+class _ChapterPageState extends State<_ChapterPage> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsService>();
+    final chapter = widget.chapter;
+    final number = int.tryParse(_query);
+    final hadiths = chapter.hadiths.where((hadith) {
+      return number != null
+          ? hadith.number == number
+          : hadith.text.toLowerCase().contains(_query) ||
+                hadith.narrator.toLowerCase().contains(_query) ||
+                hadith.arabic.contains(_query);
+    }).toList();
+    final start = _query.isEmpty
+        ? hadiths.indexWhere((hadith) => hadith.number == widget.initialNumber)
+        : 0;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(chapter.title),
+        actions: [
+          IconButton(
+            tooltip: settings.showArabic ? 'Hide Arabic' : 'Show Arabic',
+            icon: const Icon(Icons.translate),
+            onPressed: () => settings.setShowArabic(!settings.showArabic),
           ),
-        );
-      },
+        ],
+      ),
+      body: _HadithLayout(
+        hint: 'Search this chapter',
+        onSearch: (query) => setState(() => _query = query),
+        child: hadiths.isEmpty
+            ? const Center(child: AppText('No matching narrations.'))
+            : ScrollablePositionedList.builder(
+                key: ValueKey(_query),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                initialScrollIndex: start < 0 ? 0 : start,
+                itemCount: hadiths.length,
+                itemBuilder: (context, index) {
+                  final item = hadiths[index];
+                  return HadithCard(
+                    key: ValueKey(item.number),
+                    hadithNumber: item.number,
+                    textAr: item.arabic,
+                    text: item.text,
+                    narrator: item.narrator,
+                    fontScale: settings.fontScale,
+                    showArabic: settings.showArabic,
+                    chapterId: chapter.number,
+                    chapterName: chapter.title,
+                    surahOrChapterNumber: chapter.number,
+                  );
+                },
+              ),
+      ),
     );
   }
+}
 
-  Widget _buildHadithsList(double fontScale, ThemeData theme, bool showArabic) {
-    if (_filteredHadiths.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.format_quote,
-              size: 64 * fontScale,
-              color: Colors.grey.withOpacity(0.3),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _searchQuery.isNotEmpty ? 'No hadiths found for "$_searchQuery"' : 'No hadiths found',
-              style: TextStyle(
-                fontSize: 18 * fontScale,
-                color: Colors.grey.withOpacity(0.6),
+class _HadithLayout extends StatelessWidget {
+  const _HadithLayout({
+    required this.hint,
+    required this.onSearch,
+    required this.child,
+  });
+
+  final String hint;
+  final ValueChanged<String> onSearch;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 780),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              onChanged: (value) => onSearch(value.trim().toLowerCase()),
+              decoration: InputDecoration(
+                labelText: hint,
+                prefixIcon: const Icon(Icons.search),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Try searching with hadith number or keywords',
-              style: TextStyle(
-                fontSize: 14 * fontScale,
-                color: Colors.grey.withOpacity(0.6),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListView.builder(
-      key: PageStorageKey<String>('hadiths_list_${_selectedChapterId}'),
-      controller: _hadithsScrollController,
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      itemCount: _filteredHadiths.length,
-      itemBuilder: (context, index) {
-        final hadith = _filteredHadiths[index];
-
-        final int hadithNumber = _extractIntSafely(
-            hadith['number'] ?? hadith['hadithNumber'] ?? hadith['id'],
-            index + 1
-        );
-
-        final String textAr = hadith['arabic']?.toString() ?? '';
-        final String text = hadith['english']?.toString() ?? '';
-        final String? narrator = hadith['narrator']?.toString();
-
-        final chapterName = _chapters.isNotEmpty
-            ? _chapters.firstWhere(
-              (c) => _extractIntSafely(c['id'] ?? c['chapterNumber'] ?? c['number'], 0) == _selectedChapterId,
-          orElse: () => {'english': 'Chapter $_selectedChapterId'},
-        )['english']?.toString() ?? 'Chapter $_selectedChapterId'
-            : 'Chapter $_selectedChapterId';
-
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 16.0),
-            child: HadithCard(
-              hadithNumber: hadithNumber,
-              textAr: textAr,
-              text: text,
-              narrator: narrator,
-              fontScale: fontScale,
-              showArabic: showArabic,
-              chapterId: _selectedChapterId ?? 0,
-              chapterName: chapterName,
-              bookKey: _bookKey,
-              surahOrChapterNumber: _selectedChapterId ?? 0,
             ),
           ),
-        );
-      },
-    );
-  }
+          Expanded(child: child),
+        ],
+      ),
+    ),
+  );
 }

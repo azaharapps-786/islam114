@@ -4,11 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 class RemoteConfigService extends ChangeNotifier {
-  static final RemoteConfigService _instance = RemoteConfigService._internal();
-  factory RemoteConfigService() => _instance;
-  RemoteConfigService._internal();
-
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  FirebaseFirestore get _db => FirebaseFirestore.instance;
 
   // ── Config state ─────────────────────────────────────────────────────
   bool _maintenanceMode = false;
@@ -47,8 +43,7 @@ class RemoteConfigService extends ChangeNotifier {
       _disabledFeatures[featureKey] == true;
 
   /// Returns count of currently disabled features
-  int get disabledCount =>
-      _disabledFeatures.values.where((v) => v).length;
+  int get disabledCount => _disabledFeatures.values.where((v) => v).length;
 
   // ── Callbacks (for specific actions like showing block screens) ──────
   VoidCallback? onMaintenanceModeChanged;
@@ -69,56 +64,49 @@ class RemoteConfigService extends ChangeNotifier {
           .doc('current')
           .snapshots()
           .listen((snapshot) {
-        if (!snapshot.exists) return;
-        final data = snapshot.data()!;
+            if (!snapshot.exists) return;
+            final data = snapshot.data()!;
 
-        // Snapshot old values to detect changes
-        final oldMaintenance = _maintenanceMode;
-        final oldForceUpdate = _forceUpdate;
-        final oldBanner = _bannerEnabled;
-        final oldTheme = _forcedTheme;
-        final oldLanguage = _forcedLanguage;
-        final oldFeatures = Map<String, bool>.from(_disabledFeatures);
+            // Snapshot old values to detect changes
+            final oldMaintenance = _maintenanceMode;
+            final oldForceUpdate = _forceUpdate;
 
-        // ── Update ALL fields from Firestore ────────────────────────
-        _maintenanceMode = data['maintenance_mode'] as bool? ?? false;
-        _maintenanceMessage =
-            data['maintenance_message'] as String? ?? '';
-        _forceUpdate = data['force_update'] as bool? ?? false;
-        _forceUpdateMessage =
-            data['force_update_message'] as String? ?? '';
-        _minSupportedVersion =
-            data['min_supported_version'] as String? ?? '1.0.0';
-        _disabledFeatures =
-        Map<String, bool>.from(data['disabled_features'] as Map? ?? {});
-        _forcedTheme = data['forced_theme'] as String?;
-        _forcedLanguage = data['forced_language'] as String?;
-        _bannerEnabled = data['banner_enabled'] as bool? ?? false;
-        _bannerMessage = data['banner_message'] as String? ?? '';
-        _bannerType = data['banner_type'] as String? ?? 'info';
+            // ── Update ALL fields from Firestore ────────────────────────
+            _maintenanceMode = data['maintenance_mode'] == true;
+            _maintenanceMessage = _asString(data['maintenance_message']) ?? '';
+            _forceUpdate = data['force_update'] == true;
+            _forceUpdateMessage = _asString(data['force_update_message']) ?? '';
+            _minSupportedVersion =
+                _asString(data['min_supported_version']) ?? '1.0.0';
+            final features = data['disabled_features'];
+            _disabledFeatures = features is Map
+                ? {
+                    for (final entry in features.entries)
+                      if (entry.key is String && entry.value is bool)
+                        entry.key as String: entry.value as bool,
+                  }
+                : {};
+            _forcedTheme = _asString(data['forced_theme']);
+            _forcedLanguage = _asString(data['forced_language']);
+            _bannerEnabled = data['banner_enabled'] == true;
+            _bannerMessage = _asString(data['banner_message']) ?? '';
+            _bannerType = _asString(data['banner_type']) ?? 'info';
 
-        _isInitialized = true;
+            _isInitialized = true;
 
-        // ── Fire specific callbacks for blocking screens ────────────
-        if (oldMaintenance != _maintenanceMode) {
-          onMaintenanceModeChanged?.call();
-        }
-        if (!oldForceUpdate && _forceUpdate) {
-          onForceUpdateRequired?.call();
-        }
+            // ── Fire specific callbacks for blocking screens ────────────
+            if (oldMaintenance != _maintenanceMode) {
+              onMaintenanceModeChanged?.call();
+            }
+            if (!oldForceUpdate && _forceUpdate) {
+              onForceUpdateRequired?.call();
+            }
 
-        // ── Notify ALL listeners (banner, theme, features, etc.) ────
-        //    This makes Provider.of<RemoteConfigService> in the UI
-        //    trigger a rebuild whenever ANY config field changes.
-        notifyListeners();
-
-        debugPrint('━━━ RemoteConfig Updated ━━━');
-        debugPrint('  maintenance: $_maintenanceMode');
-        debugPrint('  forceUpdate: $_forceUpdate');
-        debugPrint('  banner: $_bannerEnabled → "$_bannerMessage"');
-        debugPrint('  theme: $_forcedTheme | lang: $_forcedLanguage');
-        debugPrint('  disabled: $_disabledFeatures');
-      });
+            // ── Notify ALL listeners (banner, theme, features, etc.) ────
+            //    This makes Provider.of<RemoteConfigService> in the UI
+            //    trigger a rebuild whenever ANY config field changes.
+            notifyListeners();
+          }, onError: _reportStreamError);
 
       // Listen to active announcements
       _announcementSub = _db
@@ -126,10 +114,11 @@ class RemoteConfigService extends ChangeNotifier {
           .where('active', isEqualTo: true)
           .snapshots()
           .listen((snapshot) {
-        _announcements =
-            snapshot.docs.map((d) => {'id': d.id, ...d.data()}).toList();
-        if (_announcements.isNotEmpty) onNewAnnouncement?.call();
-      });
+            _announcements = snapshot.docs
+                .map((d) => {'id': d.id, ...d.data()})
+                .toList();
+            if (_announcements.isNotEmpty) onNewAnnouncement?.call();
+          }, onError: _reportStreamError);
 
       // Listen to push messages
       _pushSub = _db
@@ -138,16 +127,23 @@ class RemoteConfigService extends ChangeNotifier {
           .orderBy('created_at', descending: true)
           .snapshots()
           .listen((snapshot) {
-        final newMsgs =
-        snapshot.docs.map((d) => {'id': d.id, ...d.data()}).toList();
-        if (newMsgs.length > _pushMessages.length) {
-          onNewPushMessage?.call();
-        }
-        _pushMessages = newMsgs;
-      });
+            final newMsgs = snapshot.docs
+                .map((d) => {'id': d.id, ...d.data()})
+                .toList();
+            if (newMsgs.length > _pushMessages.length) {
+              onNewPushMessage?.call();
+            }
+            _pushMessages = newMsgs;
+          }, onError: _reportStreamError);
     } catch (e) {
       debugPrint('RemoteConfigService initialize error: $e');
     }
+  }
+
+  String? _asString(Object? value) => value is String ? value : null;
+
+  void _reportStreamError(Object error, StackTrace stack) {
+    debugPrint('Remote configuration is unavailable: ${error.runtimeType}');
   }
 
   // ── Language override helper ─────────────────────────────────────────
@@ -164,8 +160,7 @@ class RemoteConfigService extends ChangeNotifier {
   // ── Device check ─────────────────────────────────────────────────────
   Future<bool> isDeviceBlocked(String deviceId) async {
     try {
-      final doc =
-      await _db.collection('blocked_devices').doc(deviceId).get();
+      final doc = await _db.collection('blocked_devices').doc(deviceId).get();
       return doc.exists;
     } catch (_) {
       return false;
@@ -194,6 +189,7 @@ class RemoteConfigService extends ChangeNotifier {
     return 0;
   }
 
+  @override
   void dispose() {
     _configSub?.cancel();
     _announcementSub?.cancel();

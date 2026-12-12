@@ -1,16 +1,15 @@
+import '../../core/l10n/app_strings.dart';
 // lib/presentation/widgets/dictionary_language_dialog.dart
 import 'package:flutter/material.dart';
 
 class DictionaryLanguageDialog extends StatefulWidget {
   final Function(String language, bool remember) onLanguageSelected;
 
-  const DictionaryLanguageDialog({
-    super.key,
-    required this.onLanguageSelected,
-  });
+  const DictionaryLanguageDialog({super.key, required this.onLanguageSelected});
 
   @override
-  State<DictionaryLanguageDialog> createState() => _DictionaryLanguageDialogState();
+  State<DictionaryLanguageDialog> createState() =>
+      _DictionaryLanguageDialogState();
 }
 
 class _DictionaryLanguageDialogState extends State<DictionaryLanguageDialog> {
@@ -22,14 +21,14 @@ class _DictionaryLanguageDialogState extends State<DictionaryLanguageDialog> {
     final theme = Theme.of(context);
 
     return AlertDialog(
-      title: const Text('Select Dictionary Language'),
+      title: const AppText('Select Dictionary Language'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('Choose the language for the Quran Dictionary:'),
+          const AppText('Choose the language for the Quran Dictionary:'),
           const SizedBox(height: 16),
           RadioListTile<String>(
-            title: const Text('English'),
+            title: const AppText('English'),
             value: 'english',
             groupValue: _selectedLanguage,
             onChanged: (value) {
@@ -39,7 +38,7 @@ class _DictionaryLanguageDialogState extends State<DictionaryLanguageDialog> {
             },
           ),
           RadioListTile<String>(
-            title: const Text('Assamese'),
+            title: const AppText('Assamese'),
             value: 'assamese',
             groupValue: _selectedLanguage,
             onChanged: (value) {
@@ -50,8 +49,8 @@ class _DictionaryLanguageDialogState extends State<DictionaryLanguageDialog> {
           ),
           const SizedBox(height: 16),
           CheckboxListTile(
-            title: const Text('Remember my choice'),
-            subtitle: const Text('Don\'t show this dialog again'),
+            title: const AppText('Remember my choice'),
+            subtitle: const AppText('Don\'t show this dialog again'),
             value: _rememberLanguage,
             onChanged: (value) {
               setState(() {
@@ -67,14 +66,14 @@ class _DictionaryLanguageDialogState extends State<DictionaryLanguageDialog> {
           onPressed: () {
             Navigator.of(context).pop();
           },
-          child: const Text('Cancel'),
+          child: const AppText('Cancel'),
         ),
         ElevatedButton(
           onPressed: () {
             widget.onLanguageSelected(_selectedLanguage, _rememberLanguage);
             Navigator.of(context).pop();
           },
-          child: const Text('OK'),
+          child: const AppText('OK'),
         ),
       ],
     );

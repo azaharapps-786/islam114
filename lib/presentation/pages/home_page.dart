@@ -1,17 +1,12 @@
-// lib/presentation/pages/home_page.dart
+import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'dart:ui' as ui;
 
-import 'package:islam114/main.dart';
+import '../../core/services/remote_config_service.dart';
 import '../../core/services/settings_service.dart';
-import '../../core/services/remote_config_service.dart'; // ADDED
-import '../widgets/home_feature_card.dart';
-import '../widgets/home_bottom_bar.dart';
-import '../widgets/tafseer_language_dialog.dart';
-import '../widgets/dynamic_section_header.dart';
-import '../widgets/dynamic_horizontal_header.dart';
+import '../../main.dart' show routeFeatures;
+import 'surah_list_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -20,470 +15,563 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> with TickerProviderStateMixin, RouteAware, WidgetsBindingObserver {
-  late AnimationController _headerController;
-  late Animation<double> _fadeAnimation;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _slideAnimation;
-
-  DateTime _animationStartTime = DateTime.now();
-  int _animationKey = 0;
-
-  // ADDED: Map to link routes to admin toggle keys
-  static const Map<String, String> _featureKeyMap = {
-    '/surahList': 'quran',
-    '/bookmarks': 'bookmarks',
-    '/hadith': 'hadith',
-    '/namaz': 'namaz_times',
-    '/tasbeeh': 'tasbeeh',
-    '/dictionary': 'dictionary',
-    '/calendar': 'calendar',
-    '/qibla': 'qibla',
-    '/more': 'more_options',
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-
-    _headerController = AnimationController(
-      duration: const Duration(milliseconds: 500),
-      vsync: this,
-    );
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _headerController, curve: Curves.easeInOut),
-    );
-    _scaleAnimation = Tween<double>(begin: 0.95, end: 1.0).animate(
-      CurvedAnimation(parent: _headerController, curve: Curves.elasticOut),
-    );
-    _slideAnimation = Tween<double>(begin: -0.1, end: 0.0).animate(
-      CurvedAnimation(parent: _headerController, curve: Curves.easeOut),
-    );
-
-    _restartAnimation();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute is PageRoute) {
-      routeObserver.subscribe(this, modalRoute as PageRoute<dynamic>);
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _restartAnimation();
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _headerController.dispose();
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute is PageRoute) {
-      routeObserver.unsubscribe(this);
-    }
-    super.dispose();
-  }
-
-  void _restartAnimation() {
-    _headerController.reset();
-    _headerController.forward();
-    if (mounted) {
-      setState(() {
-        _animationStartTime = DateTime.now();
-        _animationKey++;
-      });
-    }
-  }
-
-  @override
-  void didPopNext() {
-    _restartAnimation();
-  }
-
-  void _showTafseerLanguageDialog(BuildContext context) {
-    showGeneralDialog(
-      context: context,
-      barrierLabel: 'Tafseer Language Selection',
-      barrierDismissible: true,
-      barrierColor: Colors.black.withOpacity(0.5),
-      transitionDuration: const Duration(milliseconds: 400),
-      pageBuilder: (context, animation, secondaryAnimation) {
-        return const TafseerLanguageDialog();
-      },
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        final scaleAnimation = Tween<double>(
-          begin: 0.5,
-          end: 1.0,
-        ).animate(
-          CurvedAnimation(
-            parent: animation,
-            curve: Curves.elasticOut,
-          ),
-        );
-
-        final fadeAnimation = Tween<double>(
-          begin: 0.0,
-          end: 1.0,
-        ).animate(
-          CurvedAnimation(
-            parent: animation,
-            curve: const Interval(0.3, 1.0, curve: Curves.easeOut),
-          ),
-        );
-
-        return FadeTransition(
-          opacity: fadeAnimation,
-          child: ScaleTransition(
-            scale: scaleAnimation,
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-
-  static const List<Map<String, dynamic>> _primaryFeatures = [
-    {'title': 'অসমীয়া কোৰআন', 'icon': 'assets/icons/quran_assamese.svg', 'route': '/surahList', 'params': {'language': 'assamese'}, 'emoji': '📖'},
-    {'title': 'English Quran', 'icon': 'assets/icons/quran_english.svg', 'route': '/surahList', 'params': {'language': 'english'}, 'emoji': '📕'},
-    {'title': 'हिन्दी   कुरान', 'icon': 'assets/icons/quran_hindi.svg', 'route': '/surahList', 'params': {'language': 'hindi'}, 'emoji': '📗'},
-    {'title': 'Arabic Quran', 'icon': 'assets/icons/quran_arabic.svg', 'route': '/surahList', 'params': {'language': 'arabic'}, 'emoji': '📘'},
-    {'title': 'Bengali Quran', 'icon': 'assets/icons/quran_bengali.svg', 'route': '/surahList', 'params': {'language': 'bengali'}, 'emoji': '📙'},
-    {'title': 'Quran Tafseer', 'icon': 'assets/icons/tafseer.svg', 'route': '/tafseerLanguageSelection', 'params': null, 'emoji': '📚'},
-    {'title': 'Saved Verses', 'icon': 'assets/icons/bookmark.svg', 'route': '/bookmarks', 'params': null, 'emoji': '⭐'},
+class _HomePageState extends State<HomePage> {
+  static const _destinations = [
+    (label: 'Home', icon: Icons.home_outlined, active: Icons.home_rounded),
+    (label: 'Quran', icon: Icons.menu_book_outlined, active: Icons.menu_book),
+    (label: 'Prayer', icon: Icons.mosque_outlined, active: Icons.mosque),
+    (
+      label: 'Explore',
+      icon: Icons.grid_view_outlined,
+      active: Icons.grid_view_rounded,
+    ),
   ];
 
-  static const List<Map<String, dynamic>> _secondaryFeatures = [
-    {'title': 'Bukhari Hadith', 'icon': 'assets/icons/hadith.svg', 'route': '/hadith', 'emoji': '📜'},
-    {'title': 'Namaz Times', 'icon': 'assets/icons/namaz.svg', 'route': '/namaz', 'emoji': '🙏'},
-    {'title': 'Tasbeeh Counter', 'icon': 'assets/icons/tasbeeh.svg', 'route': '/tasbeeh', 'emoji': '📿'},
-    {'title': 'Quran Dictionary', 'icon': 'assets/icons/dictionary.svg', 'route': '/dictionary', 'emoji': '🔤'},
-    {'title': 'Islamic Calendar', 'icon': 'assets/icons/calendar.svg', 'route': '/calendar', 'emoji': '📅'},
-    {'title': 'Qibla Direction', 'icon': 'assets/icons/qibla.svg', 'route': '/qibla', 'emoji': '🧭'},
-    {'title': 'More Options', 'icon': 'assets/icons/more.svg', 'route': '/more', 'emoji': '➕'},
-  ];
+  final _opened = <int>{0};
+  int _tab = 0;
 
-  @override
-  Widget build(BuildContext context) {
-    final double fontScale = Provider.of<SettingsService>(context).fontScale;
-    final remoteConfig = Provider.of<RemoteConfigService>(context); // ADDED
-    final theme = Theme.of(context);
-    final size = MediaQuery.of(context).size;
-    final isSmallScreen = size.height < 700 || size.width < 360;
-    final mainTextSize = isSmallScreen ? 24.0 : 32.0;
-    final headerPadding = isSmallScreen ? 12.0 : 16.0;
-
-    // ADDED: Filter out disabled features
-    final activePrimaryFeatures = _primaryFeatures.where((f) {
-      final route = f['route'] as String;
-      final key = _featureKeyMap[route];
-      if (key == null) return true;
-      return !remoteConfig.isFeatureDisabled(key);
-    }).toList();
-
-    final activeSecondaryFeatures = _secondaryFeatures.where((f) {
-      final route = f['route'] as String;
-      final key = _featureKeyMap[route];
-      if (key == null) return true;
-      return !remoteConfig.isFeatureDisabled(key);
-    }).toList();
-
-    return Scaffold(
-      body: SafeArea(
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                theme.colorScheme.primary.withOpacity(0.05),
-                theme.colorScheme.surface,
-              ],
-              stops: const [0.0, 1.0],
-            ),
-          ),
-          child: CustomScrollView(
-            physics: const BouncingScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(
-                child: RepaintBoundary(
-                  child: AnimatedBuilder(
-                    animation: _headerController,
-                    builder: (context, child) {
-                      return Transform.translate(
-                        offset: Offset(0, _slideAnimation.value * size.height),
-                        child: Transform.scale(
-                          scale: _scaleAnimation.value,
-                          child: FadeTransition(
-                            opacity: _fadeAnimation,
-                            child: Container(
-                              width: double.infinity,
-                              padding: EdgeInsets.symmetric(vertical: headerPadding * 1.5),
-                              margin: const EdgeInsets.only(bottom: 8.0),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    theme.colorScheme.primary.withOpacity(0.9),
-                                    theme.colorScheme.primaryContainer,
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: theme.colorScheme.primary.withOpacity(0.3),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                children: [
-                                  Center(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        'لَا إِلَٰهَ إِلَّا ٱلَّٰهُ مُحَمَّدٌ رَسُولُ ٱلَّٰهِ',
-                                        style: TextStyle(
-                                          fontSize: mainTextSize * fontScale * 1.0,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.white,
-                                          fontFamily: 'Uthmanic',
-                                          height: 1.2,
-                                        ),
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ),
-                                  ),
-                                  TweenAnimationBuilder<double>(
-                                    duration: const Duration(milliseconds: 1500),
-                                    tween: Tween(begin: 0.0, end: 1.0),
-                                    builder: (context, value, child) {
-                                      return Opacity(
-                                        opacity: value,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(top: 4.0),
-                                          child: child,
-                                        ),
-                                      );
-                                    },
-                                    child: Text(
-                                      'There is no god but Allah, Muhammad is the Messenger of Allah',
-                                      style: TextStyle(
-                                        fontSize: (mainTextSize * 0.53) * fontScale,
-                                        fontWeight: FontWeight.w300,
-                                        color: Colors.white.withOpacity(0.9),
-                                        fontStyle: FontStyle.italic,
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-
-              // UPDATED: Conditionally show Primary Grid
-              if (activePrimaryFeatures.isNotEmpty) ...[
-                SliverPadding(
-                  padding: const EdgeInsets.only(top: 16, bottom: 12),
-                  sliver: SliverToBoxAdapter(
-                    child: DynamicSectionHeader(
-                      title: 'Holy Quran',
-                      fontScale: fontScale,
-                    ),
-                  ),
-                ),
-                _buildSliverFeatureGrid(activePrimaryFeatures, 3, fontScale, theme),
-              ],
-
-              // UPDATED: Conditionally show Secondary Grid
-              if (activeSecondaryFeatures.isNotEmpty) ...[
-                SliverPadding(
-                  padding: const EdgeInsets.only(top: 32, bottom: 12),
-                  sliver: SliverToBoxAdapter(
-                    child: DynamicHorizontalHeader(
-                      title: 'Tools & More',
-                      fontScale: fontScale,
-                      theme: theme,
-                    ),
-                  ),
-                ),
-                _buildSliverFeatureGrid(activeSecondaryFeatures, 3, fontScale, theme),
-              ],
-
-              const SliverPadding(padding: EdgeInsets.only(bottom: 32)),
-            ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: const HomeBottomBar(),
-    );
-  }
-
-  Widget _buildSliverFeatureGrid(List<Map<String, dynamic>> features,
-      int crossAxisCount, double fontScale, ThemeData theme) {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      sliver: SliverLayoutBuilder(
-        builder: (context, constraints) {
-          double aspectRatio = (constraints.crossAxisExtent / crossAxisCount) / 140;
-          if (aspectRatio < 0.85) aspectRatio = 0.85;
-
-          return SliverGrid(
-            key: ValueKey('grid-${features.hashCode}-$_animationKey'),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: crossAxisCount,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-              childAspectRatio: aspectRatio,
-            ),
-            delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                final feature = features[index];
-                final String route = feature['route'];
-                final Map<String, dynamic>? params = feature['params'];
-                final int animationDurationMs = 400 + (index * 80);
-                final int elapsedMs = DateTime.now().difference(_animationStartTime).inMilliseconds;
-
-                final cardContent = _PressableCard(
-                  title: feature['title'],
-                  iconPath: feature['icon'],
-                  emojiIcon: feature['emoji'],
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    if (route == '/tafseerLanguageSelection') {
-                      _showTafseerLanguageDialog(context);
-                    } else {
-                      Navigator.pushNamed(context, route, arguments: params);
-                    }
-                  },
-                );
-
-                if (elapsedMs > animationDurationMs) {
-                  return cardContent;
-                }
-
-                return TweenAnimationBuilder<double>(
-                  key: ValueKey('card$index-$_animationKey'),
-                  duration: Duration(milliseconds: animationDurationMs),
-                  tween: Tween(begin: 0.0, end: 1.0),
-                  curve: Curves.easeOut,
-                  builder: (context, value, child) {
-                    return Transform.translate(
-                      offset: Offset(0, 20 * (1 - value)),
-                      child: Transform.scale(
-                        scale: value,
-                        child: Opacity(
-                          opacity: value,
-                          child: child,
-                        ),
-                      ),
-                    );
-                  },
-                  child: cardContent,
-                );
-              },
-              childCount: features.length,
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _PressableCard extends StatefulWidget {
-  final String title;
-  final String? iconPath;
-  final String emojiIcon;
-  final VoidCallback onTap;
-
-  const _PressableCard({
-    required this.title,
-    this.iconPath,
-    required this.emojiIcon,
-    required this.onTap,
+  void _select(int tab) => setState(() {
+    _opened.add(tab);
+    _tab = tab;
   });
 
   @override
-  State<_PressableCard> createState() => _PressableCardState();
+  Widget build(BuildContext context) {
+    final desktop = MediaQuery.sizeOf(context).width >= 880;
+    final settingsRoute = _available(context, '/settings');
+    final savedRoute = _available(context, '/bookmarks');
+    final enabled = _available(context, '/surahList');
+    final schemes = Theme.of(context).colorScheme;
+    final pages = [
+      _Dashboard(onQuran: enabled ? () => _select(1) : null),
+      enabled
+          ? const SurahListPage(embedded: true)
+          : const Center(
+              child: AppText('The Quran reader is temporarily unavailable.'),
+            ),
+      const _Directory(title: 'Prayer', features: _prayerFeatures),
+      const _Directory(title: 'Explore', features: _exploreFeatures),
+    ];
+
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tab != 0) _select(0);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          toolbarHeight: 64,
+          title: Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: schemes.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(
+                    Icons.mosque_rounded,
+                    color: schemes.primary,
+                    size: 23,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Text('Islam114'),
+            ],
+          ),
+          actions: [
+            if (savedRoute)
+              IconButton(
+                tooltip: context.tr('Saved verses'),
+                icon: const Icon(Icons.bookmark_border_rounded),
+                onPressed: () => Navigator.pushNamed(context, '/bookmarks'),
+              ),
+            if (settingsRoute)
+              IconButton(
+                tooltip: context.tr('Settings'),
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => Navigator.pushNamed(context, '/settings'),
+              ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Row(
+            children: [
+              if (desktop) ...[
+                NavigationRail(
+                  backgroundColor: schemes.surface,
+                  labelType: NavigationRailLabelType.all,
+                  selectedIndex: _tab,
+                  onDestinationSelected: _select,
+                  destinations: [
+                    for (final item in _destinations)
+                      NavigationRailDestination(
+                        icon: Icon(item.icon),
+                        selectedIcon: Icon(item.active),
+                        label: AppText(item.label),
+                      ),
+                  ],
+                ),
+                VerticalDivider(width: 1, color: schemes.outlineVariant),
+              ],
+              Expanded(
+                key: const ValueKey('main-tab-content'),
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    for (var i = 0; i < pages.length; i++)
+                      if (_opened.contains(i))
+                        TickerMode(
+                          enabled: _tab == i,
+                          child: ExcludeFocus(
+                            excluding: _tab != i,
+                            child: pages[i],
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: desktop
+            ? null
+            : NavigationBar(
+                selectedIndex: _tab,
+                onDestinationSelected: _select,
+                destinations: [
+                  for (final item in _destinations)
+                    NavigationDestination(
+                      icon: Icon(item.icon),
+                      selectedIcon: Icon(item.active),
+                      label: context.tr(item.label),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
 }
 
-class _PressableCardState extends State<_PressableCard>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
+bool _available(BuildContext context, String route) {
+  final key = routeFeatures[route];
+  return key == null ||
+      !context.select(
+        (RemoteConfigService remote) => remote.isFeatureDisabled(key),
+      );
+}
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 100),
-      vsync: this,
-    );
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: 0.95,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeInOut,
-    ));
-  }
+class _Dashboard extends StatelessWidget {
+  const _Dashboard({required this.onQuran});
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _onTapDown(TapDownDetails details) {
-    _controller.forward();
-  }
-
-  void _onTapUp(TapUpDetails details) {
-    _controller.reverse();
-  }
-
-  void _onTapCancel() {
-    _controller.reverse();
-  }
+  final VoidCallback? onQuran;
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: GestureDetector(
-        onTapDown: _onTapDown,
-        onTapUp: _onTapUp,
-        onTapCancel: _onTapCancel,
-        onTap: widget.onTap,
-        child: AnimatedBuilder(
-          animation: _scaleAnimation,
-          builder: (context, child) {
-            return Transform.scale(
-              scale: _scaleAnimation.value,
-              child: HomeFeatureCard(
-                title: widget.title,
-                iconPath: widget.iconPath,
-                emojiIcon: widget.emojiIcon,
-                onTap: widget.onTap,
+    final theme = Theme.of(context);
+    final settings = context.watch<SettingsService>();
+    final lastRead = settings.getMostRecentQuranMark();
+    final number = lastRead?['surahNumber'];
+    final name = lastRead?['itemName'];
+    final verse = lastRead?['itemNumber'];
+    final canResume =
+        _available(context, '/surahDetail') &&
+        number is int &&
+        verse is int &&
+        name is String;
+    return _PageWidth(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _dateLabel(context, DateTime.now()),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.secondary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            );
-          },
+              const SizedBox(height: 5),
+              AppText(
+                'Assalamu alaikum',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.8,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (settings.showReadingCard)
+          _ReadingHero(
+            title: canResume ? name : 'The Holy Quran',
+            detail: canResume
+                ? context.tr('Surah {surah} · Ayah {ayah}', {
+                    'surah': number,
+                    'ayah': verse,
+                  })
+                : '114 surahs, with translations and tafseer',
+            action: canResume ? 'Continue reading' : 'Open Quran',
+            onPressed: canResume
+                ? () => Navigator.pushNamed(
+                    context,
+                    '/surahDetail',
+                    arguments: {
+                      'surahNumber': number,
+                      'language': lastRead!['language'],
+                      'isTafseer': lastRead['isTafseer'],
+                      'initialVerse': verse,
+                    },
+                  )
+                : onQuran,
+          ),
+        const SizedBox(height: 26),
+        _Heading('Daily essentials'),
+        const SizedBox(height: 12),
+        _FeatureGrid(features: _prayerFeatures.take(4).toList()),
+        const SizedBox(height: 26),
+        _Heading('Read and learn'),
+        const SizedBox(height: 12),
+        _FeatureGrid(features: _exploreFeatures.take(4).toList()),
+      ],
+    );
+  }
+}
+
+class _ReadingHero extends StatelessWidget {
+  const _ReadingHero({
+    required this.title,
+    required this.detail,
+    required this.action,
+    required this.onPressed,
+  });
+
+  final String title;
+  final String detail;
+  final String action;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    const cream = Color(0xFFFFF5D9);
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(25),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Image.asset(
+                'assets/images/islamic_banner.jpg',
+                fit: BoxFit.cover,
+                alignment: const Alignment(0.24, 0.2),
+                cacheWidth: 1350,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) =>
+                    const ColoredBox(color: Color(0xFF18463B)),
+              ),
+            ),
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Color(0xFF0D362C),
+                      Color(0xF21E4B3E),
+                      Color(0x8815382C),
+                    ],
+                    stops: [0, 0.4, 1],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.menu_book_rounded,
+                      color: Color(0xFFF1D092),
+                      size: 26,
+                    ),
+                    const SizedBox(height: 10),
+                    AppText(
+                      title,
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(
+                            color: cream,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.65,
+                          ),
+                    ),
+                    const SizedBox(height: 5),
+                    AppText(
+                      detail,
+                      style: const TextStyle(color: Color(0xFFF4F1E8)),
+                    ),
+                    if (onPressed != null) ...[
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFF1D6A1),
+                          foregroundColor: const Color(0xFF223B2E),
+                        ),
+                        onPressed: onPressed,
+                        icon: const Icon(Icons.arrow_forward_rounded, size: 19),
+                        label: AppText(action),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _PageWidth extends StatelessWidget {
+  const _PageWidth({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    primary: false,
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1020),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 24, 18, 26),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: AppText(
+      text,
+      style: Theme.of(
+        context,
+      ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
+class _Directory extends StatelessWidget {
+  const _Directory({required this.title, required this.features});
+
+  final String title;
+  final List<_Feature> features;
+
+  @override
+  Widget build(BuildContext context) => _PageWidth(
+    children: [
+      _Heading(title),
+      const SizedBox(height: 16),
+      _FeatureGrid(features: features),
+    ],
+  );
+}
+
+typedef _Feature = ({String name, String route, IconData icon, String detail});
+
+const _prayerFeatures = <_Feature>[
+  (
+    name: 'Prayer times',
+    route: '/namaz',
+    icon: Icons.schedule_rounded,
+    detail: 'Daily salah schedule',
+  ),
+  (
+    name: 'Qibla',
+    route: '/qibla',
+    icon: Icons.explore_outlined,
+    detail: 'Direction to the Kaaba',
+  ),
+  (
+    name: 'Tasbeeh',
+    route: '/tasbeeh',
+    icon: Icons.touch_app_outlined,
+    detail: 'Dhikr counter',
+  ),
+  (
+    name: 'Hijri calendar',
+    route: '/calendar',
+    icon: Icons.calendar_month_outlined,
+    detail: 'Dates and events',
+  ),
+  (
+    name: 'Amal Namah',
+    route: '/amalNamah',
+    icon: Icons.checklist_rounded,
+    detail: 'Personal deeds and prayers',
+  ),
+  (
+    name: 'Prayer intentions',
+    route: '/niyat',
+    icon: Icons.volunteer_activism_outlined,
+    detail: 'Niyat for salah',
+  ),
+];
+
+const _exploreFeatures = <_Feature>[
+  (
+    name: 'Sahih al-Bukhari',
+    route: '/hadith',
+    icon: Icons.auto_stories_outlined,
+    detail: 'Hadith collection',
+  ),
+  (
+    name: 'Quran dictionary',
+    route: '/dictionary',
+    icon: Icons.translate_rounded,
+    detail: 'Look up Quranic words',
+  ),
+  (
+    name: 'Rabbana duas',
+    route: '/rabbanaDuas',
+    icon: Icons.favorite_border_rounded,
+    detail: 'Supplications from the Quran',
+  ),
+  (
+    name: 'Islamic library',
+    route: '/library',
+    icon: Icons.local_library_outlined,
+    detail: 'Reading collection',
+  ),
+  (
+    name: 'Names of Allah',
+    route: '/allahNames',
+    icon: Icons.star_outline_rounded,
+    detail: 'Asma ul Husna',
+  ),
+  (
+    name: 'Darood',
+    route: '/darood',
+    icon: Icons.wb_twilight_rounded,
+    detail: 'Salawat and blessings',
+  ),
+  (
+    name: 'About Islam114',
+    route: '/about',
+    icon: Icons.info_outline_rounded,
+    detail: 'App information',
+  ),
+];
+
+class _FeatureGrid extends StatelessWidget {
+  const _FeatureGrid({required this.features});
+
+  final List<_Feature> features;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = features
+        .where((feature) => _available(context, feature.route))
+        .toList();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final textSize = MediaQuery.textScalerOf(context).scale(14);
+        final columns = textSize > 20 || box.maxWidth < 280
+            ? 1
+            : (box.maxWidth >= 720 ? 4 : 2);
+        final width = (box.maxWidth - 12 * (columns - 1)) / columns;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final feature in visible)
+              SizedBox(
+                width: width,
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      feature.route,
+                      arguments: {
+                        'language': context
+                            .read<SettingsService>()
+                            .selectedLanguage,
+                      },
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(13),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              color: colors.primaryContainer,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Icon(
+                                feature.icon,
+                                color: colors.primary,
+                                size: 21,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          AppText(
+                            feature.name,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          AppText(
+                            feature.detail,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+String _dateLabel(BuildContext context, DateTime date) {
+  final day = context.tr(DateFormat('EEEE').format(date));
+  final month = context.tr(DateFormat('MMMM').format(date));
+  return '$day, ${date.day} $month';
 }

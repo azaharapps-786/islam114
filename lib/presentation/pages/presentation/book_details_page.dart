@@ -2,208 +2,216 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/settings_service.dart';
 
-class BookDetailsPage extends StatefulWidget {
-  final String? chapterId;      // "5", "14", "intro", "conclusion", etc.
+Future<Map<String, dynamic>> loadStudyBook() async =>
+    jsonDecode(
+          await rootBundle.loadString(
+            'assets/books/quran_and_science/book_content.json',
+          ),
+        )
+        as Map<String, dynamic>;
 
-  const BookDetailsPage({
-    super.key,
-    this.chapterId,
-  });
+Map<String, dynamic>? bookChapter(Map<String, dynamic> book, String id) {
+  if (id == 'intro') return book['introduction'] as Map<String, dynamic>?;
+  if (id == 'conclusion') return book['conclusion'] as Map<String, dynamic>?;
+  final back = book['backMatter'] as Map<String, dynamic>;
+  final resolved = back[id == 'about' ? 'aboutTheAuthor' : id];
+  if (resolved is Map<String, dynamic>) return resolved;
+  for (final part in book['parts'] as List) {
+    for (final chapter in part['chapters'] as List) {
+      if (chapter['id'].toString() == id)
+        return chapter as Map<String, dynamic>;
+    }
+  }
+  return null;
+}
+
+class BookDetailsPage extends StatefulWidget {
+  const BookDetailsPage({super.key, this.chapterId});
+  final String? chapterId;
 
   @override
   State<BookDetailsPage> createState() => _BookDetailsPageState();
 }
 
 class _BookDetailsPageState extends State<BookDetailsPage> {
-  Map<String, dynamic>? fullContent;
-  Map<String, dynamic>? displayedContent;
-  bool isLoading = true;
-  String? errorMessage;
-  String displayTitle = 'Introduction';
+  late Future<Map<String, dynamic>> _book = loadStudyBook();
 
   @override
-  void initState() {
-    super.initState();
-    _loadContent();
-  }
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _book,
+    builder: (context, snapshot) {
+      final book = snapshot.data;
+      final id = widget.chapterId ?? 'intro';
+      final chapter = book == null ? null : bookChapter(book, id);
+      return Scaffold(
+        appBar: AppBar(title: const AppText('Islamic library')),
+        body: snapshot.connectionState != ConnectionState.done
+            ? const Center(child: CircularProgressIndicator())
+            : chapter == null
+            ? Center(
+                child: OutlinedButton(
+                  onPressed: () => setState(() => _book = loadStudyBook()),
+                  child: const AppText('Retry'),
+                ),
+              )
+            : _ChapterContent(chapter: chapter, id: id),
+      );
+    },
+  );
+}
 
-  Future<void> _loadContent() async {
-    const String path = 'assets/books/quran_and_science/book_content.json';
-
-    try {
-      final String jsonString = await rootBundle.loadString(path);
-      final data = json.decode(jsonString);
-
-      if (!mounted) return;
-
-      setState(() {
-        fullContent = data;
-        isLoading = false;
-      });
-
-      _selectContent();
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        errorMessage = e.toString().contains('Unable to load asset')
-            ? 'Cannot load book content:\n$path\n\nFix:\n1. File exists\n2. pubspec.yaml → assets:\n   - assets/books/\n\nRun: flutter clean && flutter pub get'
-            : e.toString();
-        isLoading = false;
-      });
-    }
-  }
-
-  void _selectContent() {
-    if (fullContent == null) return;
-
-    String newTitle = 'Introduction';
-    Map<String, dynamic>? selected;
-
-    final requestedId = widget.chapterId?.trim();
-
-    if (requestedId != null && requestedId.isNotEmpty) {
-      final requestedNum = int.tryParse(requestedId);
-
-      // 1. Match chapters by numeric ID
-      final parts = fullContent!['parts'] as List<dynamic>? ?? [];
-      bool found = false;
-      for (final part in parts) {
-        final chapters = (part as Map<String, dynamic>)['chapters'] as List<dynamic>? ?? [];
-        for (final chapter in chapters) {
-          final chapterMap = chapter as Map<String, dynamic>;
-          final chapterId = chapterMap['id'];
-          if (chapterId == requestedNum || chapterId?.toString() == requestedId) {
-            selected = chapterMap;
-            newTitle = chapterMap['title'] ?? 'Chapter $requestedId';
-            found = true;
-            break;
-          }
-        }
-        if (found) break;
-      }
-
-      // 2. Special sections by string ID
-      if (!found) {
-        switch (requestedId) {
-          case 'intro':
-            selected = fullContent!['introduction'];
-            newTitle = selected?['title'] ?? 'Introduction';
-            break;
-          case 'conclusion':
-            selected = fullContent!['conclusion'];
-            newTitle = selected?['title'] ?? 'Conclusion';
-            break;
-          case 'glossary':
-            selected = fullContent!['backMatter']?['glossary'];
-            newTitle = 'Glossary';
-            break;
-          case 'bibliography':
-            selected = fullContent!['backMatter']?['bibliography'];
-            newTitle = 'Bibliography';
-            break;
-          case 'about':
-            selected = fullContent!['backMatter']?['aboutTheAuthor'];
-            newTitle = 'About the Author';
-            break;
-        }
-      }
-    }
-
-    // Fallback: introduction
-    if (selected == null) {
-      selected = fullContent!['introduction'] as Map<String, dynamic>?;
-      newTitle = selected?['title'] ?? 'Introduction';
-    }
-
-    if (mounted) {
-      setState(() {
-        displayedContent = selected;
-        displayTitle = newTitle;
-      });
-    }
-  }
-
-  Widget _buildSection(Map<String, dynamic> section) {
-    final title = section['title'] as String?;
-    final contentText = section['content'] as String?;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (title != null && title.trim().isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 28, bottom: 12),
-            child: Text(
-              title.trim(),
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0A4D4D),
-              ),
-            ),
-          ),
-        if (contentText != null && contentText.trim().isNotEmpty)
-          Text(
-            contentText.trim(),
-            style: const TextStyle(
-              fontSize: 17,
-              height: 1.65,
-              color: Colors.black87,
-            ),
-          ),
-        const SizedBox(height: 20),
-      ],
-    );
-  }
+class _ChapterContent extends StatelessWidget {
+  const _ChapterContent({required this.chapter, required this.id});
+  final Map<String, dynamic> chapter;
+  final String id;
 
   @override
   Widget build(BuildContext context) {
-    final settings = Provider.of<SettingsService>(context);
-    final double fontScale = settings.fontScale;
+    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scale = context.watch<SettingsService>().fontScale;
+    final body = theme.textTheme.bodyLarge?.copyWith(
+      fontSize: 16 * scale,
+      height: 1.65,
+    );
+    final number = int.tryParse(id);
+    void open(String id) => Navigator.pushReplacementNamed(
+      context,
+      '/bookDetails',
+      arguments: {'chapterId': id},
+    );
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FCFB),
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: const Color(0xFF0A4D4D),
-        title: Text(
-          displayTitle,
-          style: TextStyle(
-            fontSize: (20 * fontScale).clamp(18, 24),
-            fontWeight: FontWeight.w600,
-          ),
+    Widget content(String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: SelectableText(value, style: body),
+    );
+    Widget section(Map row) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          row['title'].toString(),
+          style: theme.textTheme.titleLarge?.copyWith(color: colors.primary),
         ),
-      ),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : errorMessage != null
-          ? Center(child: Text('Error: $errorMessage'))
-          : displayedContent == null
-          ? const Center(child: Text('No content available'))
-          : SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: 8),
+        content(row['content'].toString()),
+      ],
+    );
+    Widget fields(Object? value) {
+      if (value is String && value.trim().isNotEmpty) return content(value);
+      if (value is List)
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: value.map(fields).toList(),
+        );
+      if (value is Map)
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (displayedContent!['title'] != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 20),
-                child: Text(
-                  displayedContent!['title'],
-                  style: TextStyle(
-                    fontSize: (24 * fontScale).clamp(20, 28),
-                    fontWeight: FontWeight.bold,
-                    color: const Color(0xFF0A4D4D),
+            for (final entry in value.entries)
+              if (entry.value is String)
+                content(entry.value as String)
+              else
+                fields(entry.value),
+          ],
+        );
+      return const SizedBox.shrink();
+    }
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 750),
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text(
+              chapter['title'] as String,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (chapter['hook'] case final String hook) content(hook),
+            if (chapter['quote'] case final Map quote) fields(quote),
+            if (chapter['sections'] case final List sections)
+              for (final row in sections.cast<Map>()) section(row),
+            if (chapter['readingNotes'] case final List notes)
+              Card(
+                color: colors.surfaceContainerLow,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const AppText('Study notes'),
+                      const SizedBox(height: 12),
+                      for (final row in notes.cast<Map>()) section(row),
+                    ],
                   ),
                 ),
               ),
-            ...(displayedContent!['sections'] as List<dynamic>? ?? [])
-                .map((s) => _buildSection(s as Map<String, dynamic>))
-                .toList(),
-            const SizedBox(height: 60),
+            if (chapter['entries'] case final List entries)
+              for (final row in entries)
+                if (row is Map && row['chapter'] != null)
+                  ListTile(
+                    title: Text(row['term'].toString()),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => open(row['chapter'].toString()),
+                  )
+                else if (row is Map && row['definition'] != null)
+                  section({'title': row['term'], 'content': row['definition']})
+                else
+                  fields(row),
+            for (final entry in chapter.entries)
+              if (!{
+                'id',
+                'title',
+                'hook',
+                'quote',
+                'sections',
+                'readingNotes',
+                'entries',
+                'studySources',
+              }.contains(entry.key))
+                fields(entry.value),
+            if (chapter['studySources'] case final List sources)
+              for (final source in sources.cast<Map>())
+                ListTile(
+                  title: Text(source['title'].toString()),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: () async {
+                    if (!await launchUrl(Uri.parse(source['url'] as String)) &&
+                        context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: AppText('Could not open link.'),
+                        ),
+                      );
+                    }
+                  },
+                ),
+            if (number != null) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () =>
+                        open(number == 1 ? 'intro' : '${number - 1}'),
+                    child: const AppText('Previous chapter'),
+                  ),
+                  FilledButton(
+                    onPressed: () =>
+                        open(number >= 20 ? 'conclusion' : '${number + 1}'),
+                    child: const AppText('Next chapter'),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
