@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'dart:convert';
+
 import '../../core/l10n/app_strings.dart';
 
 import '../../core/services/location_service.dart';
@@ -59,8 +61,18 @@ class _QiblaPageState extends State<QiblaPage> with WidgetsBindingObserver {
     try {
       final prefs = await SharedPreferences.getInstance();
       final stored = prefs.getString('qibla_location_v2');
-      if (!mounted || request != _request || stored == null) return;
-      final data = jsonDecode(stored) as Map<String, dynamic>;
+      if (!mounted || request != _request) return;
+      final data = stored == null
+          ? {
+              'latitude': prefs.getDouble('prayer_times_location_lat'),
+              'longitude': prefs.getDouble('prayer_times_location_lng'),
+              'device': prefs.getBool('prayer_device_location'),
+            }
+          : jsonDecode(stored) as Map<String, dynamic>;
+      if (data['latitude'] == null || data['longitude'] == null) {
+        if (!kIsWeb) unawaited(_useLocation(prompt: false));
+        return;
+      }
       final latitude = (data['latitude'] as num).toDouble();
       final longitude = (data['longitude'] as num).toDouble();
       if (!latitude.isFinite ||
@@ -106,7 +118,7 @@ class _QiblaPageState extends State<QiblaPage> with WidgetsBindingObserver {
         jsonEncode({
           'latitude': lat,
           'longitude': lng,
-          'altitude': altitude,
+          'altitude': altitude.isFinite ? altitude : 0,
           'device': device,
         }),
       );
@@ -129,12 +141,27 @@ class _QiblaPageState extends State<QiblaPage> with WidgetsBindingObserver {
             permission != LocationPermission.whileInUse)
           return;
       }
-      final position = await const LocationService().locate(
+      Position? position;
+      if (!prompt && _distance == null && !kIsWeb) {
+        try {
+          position = await Geolocator.getLastKnownPosition();
+        } catch (_) {
+          // Some devices do not keep a last fix.
+        }
+      }
+      position ??= await const LocationService().locate(
         allowPermissionRequest: prompt,
       );
       if (!mounted || request != _request) return;
       _deviceMode = true;
       _restored = false;
+      await _remember(
+        position.latitude,
+        position.longitude,
+        position.altitude,
+        true,
+      );
+      if (!mounted || request != _request) return;
       _setBearing(position.latitude, position.longitude);
       await _subscribe(
         position.latitude,
@@ -142,14 +169,6 @@ class _QiblaPageState extends State<QiblaPage> with WidgetsBindingObserver {
         position.altitude,
         request,
       );
-      if (mounted && request == _request) {
-        await _remember(
-          position.latitude,
-          position.longitude,
-          position.altitude,
-          true,
-        );
-      }
     } catch (error) {
       if (!mounted || request != _request || !prompt) return;
       setState(() {
@@ -191,7 +210,7 @@ class _QiblaPageState extends State<QiblaPage> with WidgetsBindingObserver {
         .receiveBroadcastStream({
           'latitude': lat,
           'longitude': lng,
-          'altitude': altitude,
+          'altitude': altitude.isFinite ? altitude : 0,
         })
         .listen(
           (event) {
@@ -295,7 +314,11 @@ class _QiblaPageState extends State<QiblaPage> with WidgetsBindingObserver {
                   FilledButton.icon(
                     onPressed: _loading ? null : _useLocation,
                     icon: const Icon(Icons.my_location),
-                    label: const AppText('Use my location'),
+                    label: AppText(
+                      _distance == null
+                          ? 'Use my location'
+                          : 'Refresh location',
+                    ),
                   ),
                   OutlinedButton(
                     onPressed: _loading ? null : _manualLocation,

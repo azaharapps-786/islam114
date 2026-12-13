@@ -1,4 +1,6 @@
+import '../../core/l10n/prayer_clock.dart';
 import '../../core/l10n/app_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -51,9 +53,7 @@ class _NamazTimesPageState extends State<NamazTimesPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final date = provider.currentDate;
-    final today = provider.today;
-    final first = DateTime(today.year, today.month, today.day - 7);
-    final last = DateTime(today.year, today.month, today.day + 7);
+
     final times = provider.prayerTimes;
     final next = provider.nextPrayer;
 
@@ -73,6 +73,13 @@ class _NamazTimesPageState extends State<NamazTimesPage> {
               context: context,
               builder: (_) => const AzanSettingsDialog(),
             ),
+          ),
+          IconButton(
+            tooltip: context.tr('Use 24-hour prayer times'),
+            icon: Icon(
+              settings.prayer24Hour ? Icons.timelapse : Icons.schedule,
+            ),
+            onPressed: () => settings.setPrayer24Hour(!settings.prayer24Hour),
           ),
           IconButton(
             tooltip: context.tr('Refresh prayer times'),
@@ -138,7 +145,7 @@ class _NamazTimesPageState extends State<NamazTimesPage> {
                   children: [
                     IconButton(
                       tooltip: context.tr('Previous day'),
-                      onPressed: provider.isLoading || !date.isAfter(first)
+                      onPressed: provider.isLoading
                           ? null
                           : () => provider.changeDate(
                               DateTime(date.year, date.month, date.day - 1),
@@ -146,17 +153,28 @@ class _NamazTimesPageState extends State<NamazTimesPage> {
                       icon: const Icon(Icons.chevron_left),
                     ),
                     Expanded(
-                      child: Text(
-                        MaterialLocalizations.of(context).formatFullDate(date),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      child: TextButton(
+                        onPressed: () async {
+                          final day = await showDatePicker(
+                            context: context,
+                            initialDate: date,
+                            firstDate: DateTime(1),
+                            lastDate: DateTime(9999, 12, 31),
+                          );
+                          if (day != null && context.mounted) {
+                            await provider.changeDate(day);
+                          }
+                        },
+                        child: Text(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatFullDate(date),
                         ),
                       ),
                     ),
                     IconButton(
                       tooltip: context.tr('Next day'),
-                      onPressed: provider.isLoading || !date.isBefore(last)
+                      onPressed: provider.isLoading
                           ? null
                           : () => provider.changeDate(
                               DateTime(date.year, date.month, date.day + 1),
@@ -188,7 +206,11 @@ class _NamazTimesPageState extends State<NamazTimesPage> {
                         : 'Next prayer: {name} at {time}',
                     values: {
                       'name': context.tr(next.name),
-                      'time': _clock(context, next.time, settings.prayer24Hour),
+                      'time': formatPrayerApiTime(
+                        context,
+                        next.time,
+                        settings.prayer24Hour,
+                      ),
                     },
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: colors.onPrimaryContainer,
@@ -203,7 +225,11 @@ class _NamazTimesPageState extends State<NamazTimesPage> {
                     child: ListTile(
                       title: AppText(time.name),
                       trailing: Text(
-                        _clock(context, time.time, settings.prayer24Hour),
+                        formatPrayerApiTime(
+                          context,
+                          time.time,
+                          settings.prayer24Hour,
+                        ),
                         style: theme.textTheme.titleMedium,
                       ),
                     ),
@@ -261,16 +287,4 @@ class _NamazTimesPageState extends State<NamazTimesPage> {
       ),
     );
   }
-}
-
-String _clock(BuildContext context, String raw, bool use24Hour) {
-  final match = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(raw);
-  if (match == null) return raw;
-  final value = TimeOfDay(
-    hour: int.parse(match[1]!),
-    minute: int.parse(match[2]!),
-  );
-  return MaterialLocalizations.of(
-    context,
-  ).formatTimeOfDay(value, alwaysUse24HourFormat: use24Hour);
 }

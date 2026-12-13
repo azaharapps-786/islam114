@@ -1,4 +1,5 @@
 import '../../core/l10n/app_strings.dart';
+
 import 'package:flutter/material.dart';
 
 class DictionarySettingsDialog extends StatefulWidget {
@@ -146,6 +147,17 @@ class _DictionarySettingsDialogState extends State<DictionarySettingsDialog> {
               },
             ),
             const SizedBox(height: 16),
+
+            RadioListTile<String>(
+              title: const AppText('Arabic'),
+              value: 'arabic',
+              groupValue: _selectedLanguage,
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _selectedLanguage = value);
+                widget.onLanguageChanged(value);
+              },
+            ),
 
             // Dark Mode
             AppText('Appearance', style: theme.textTheme.titleMedium),

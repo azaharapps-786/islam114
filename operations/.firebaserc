@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "islam114-7ba9c"
+  },
+  "targets": {
+    "islam114-7ba9c": {
+      "hosting": {
+        "admin": [
+          "islam114-admin-7ba9c"
+        ]
+      }
+    }
+  }
+}

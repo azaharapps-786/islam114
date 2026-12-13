@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admin_users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admin_users/$(request.auth.uid)).data.role in ['owner', 'admin'];
+    }
+    match /admin_users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /app_config/current {
+      allow read: if true;
+      // All publishing must pass server-side validation, owner checks and master-key checks.
+      allow write: if false;
+    }
+    match /admin_config_history/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    // Compatibility reads only. No legacy passkey, push, device-block or config write API.
+    match /announcements/{id} { allow read: if true; allow write: if false; }
+    match /push_messages/{id} { allow read: if true; allow write: if false; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

@@ -17,11 +17,8 @@ String appString(
 }
 
 extension AppStrings on BuildContext {
-  String tr(String key, [Map<String, Object> values = const {}]) => appString(
-    select((SettingsService? settings) => settings?.selectedLanguage),
-    key,
-    values,
-  );
+  String tr(String key, [Map<String, Object> values = const {}]) =>
+      appString(read<SettingsService?>()?.selectedLanguage, key, values);
 }
 
 class AppText extends StatelessWidget {
@@ -48,7 +45,11 @@ class AppText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    context.tr(label, values),
+    appString(
+      context.select((SettingsService? settings) => settings?.selectedLanguage),
+      label,
+      values,
+    ),
     style: style,
     textAlign: textAlign,
     maxLines: maxLines,

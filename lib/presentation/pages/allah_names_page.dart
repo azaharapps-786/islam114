@@ -1393,7 +1393,7 @@ class _AllahNamesPageState extends State<AllahNamesPage>
                       style: TextStyle(
                         fontSize: 10 * fontScale,
                         fontWeight: FontWeight.bold,
-                        color: scheme.primary,
+                        color: scheme.onPrimaryContainer,
                       ),
                     ),
                   ),

@@ -180,9 +180,8 @@ class _AmalNamahDashboardState extends State<AmalNamahDashboard> {
                             child: _date == now
                                 ? const AppText('Today')
                                 : Text(
-                                    MaterialLocalizations.of(
-                                      context,
-                                    ).formatMediumDate(_date),
+                                    MaterialLocalizations.of(context)
+                                        .formatMediumDate(_date),
                                   ),
                           ),
                         ),
@@ -300,14 +299,30 @@ class _AmalNamahDashboardState extends State<AmalNamahDashboard> {
                         ],
                       ),
                     ExpansionTile(
+                      title: const AppText('Saved journal days'),
+                      children: [
+                        if (service.recordedDays.isEmpty)
+                          const ListTile(title: AppText('No saved days')),
+                        for (final day in service.recordedDays)
+                          ListTile(
+                            title: Text(
+                              MaterialLocalizations.of(context)
+                                  .formatFullDate(day),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => setState(() => _date = day),
+                          ),
+                      ],
+                    ),
+                    ExpansionTile(
                       title: const AppText('Last seven days'),
                       children: [
                         for (final day in weekly)
                           ListTile(
+                            onTap: () => setState(() => _date = day),
                             title: Text(
-                              MaterialLocalizations.of(
-                                context,
-                              ).formatMediumDate(day),
+                              MaterialLocalizations.of(context)
+                                  .formatMediumDate(day),
                             ),
                             trailing: AppText(
                               '{count} prayers completed',

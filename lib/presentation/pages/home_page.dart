@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/services/remote_config_service.dart';
 import '../../core/services/settings_service.dart';
+import '../../core/themes/app_theme.dart';
 import '../../main.dart' show routeFeatures;
 import 'surah_list_page.dart';
+import '../widgets/feature_notice.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -46,8 +48,15 @@ class _HomePageState extends State<HomePage> {
       _Dashboard(onQuran: enabled ? () => _select(1) : null),
       enabled
           ? const SurahListPage(embedded: true)
-          : const Center(
-              child: AppText('The Quran reader is temporarily unavailable.'),
+          : Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: AppText(
+                  context.watch<RemoteConfigService>().featureNotice('quran') ??
+                      'The Quran reader is temporarily unavailable.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ),
       const _Directory(title: 'Prayer', features: _prayerFeatures),
       const _Directory(title: 'Explore', features: _exploreFeatures),
@@ -72,7 +81,7 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.all(8),
                   child: Icon(
                     Icons.mosque_rounded,
-                    color: schemes.primary,
+                    color: schemes.onPrimaryContainer,
                     size: 23,
                   ),
                 ),
@@ -262,6 +271,36 @@ class _ReadingHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (context.select(
+      (SettingsService settings) => settings.accent == AppTheme.monochrome,
+    )) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.menu_book_rounded, color: scheme.onSurface),
+                const SizedBox(height: 10),
+                AppText(
+                  title,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 5),
+                AppText(detail),
+                if (onPressed != null) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton(onPressed: onPressed, child: AppText(action)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     const cream = Color(0xFFFFF5D9);
     return RepaintBoundary(
       child: ClipRRect(
@@ -273,7 +312,11 @@ class _ReadingHero extends StatelessWidget {
                 'assets/images/islamic_banner.jpg',
                 fit: BoxFit.cover,
                 alignment: const Alignment(0.24, 0.2),
-                cacheWidth: 1350,
+                cacheWidth:
+                    (MediaQuery.sizeOf(context).width *
+                            MediaQuery.devicePixelRatioOf(context))
+                        .round()
+                        .clamp(320, 1350),
                 excludeFromSemantics: true,
                 errorBuilder: (_, _, _) =>
                     const ColoredBox(color: Color(0xFF18463B)),
@@ -493,9 +536,10 @@ class _FeatureGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final visible = features
-        .where((feature) => _available(context, feature.route))
-        .toList();
+    final disabled = {
+      for (final item in features)
+        if (!_available(context, item.route)) item.route,
+    };
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return LayoutBuilder(
@@ -509,21 +553,31 @@ class _FeatureGrid extends StatelessWidget {
           spacing: 12,
           runSpacing: 12,
           children: [
-            for (final feature in visible)
+            for (final feature in features)
               SizedBox(
                 width: width,
                 child: Card(
+                  key: ValueKey('feature-${feature.route}'),
                   clipBehavior: Clip.antiAlias,
+                  color: disabled.contains(feature.route)
+                      ? const Color(0xFFFFD6D6)
+                      : null,
                   child: InkWell(
-                    onTap: () => Navigator.pushNamed(
-                      context,
-                      feature.route,
-                      arguments: {
-                        'language': context
-                            .read<SettingsService>()
-                            .selectedLanguage,
-                      },
-                    ),
+                    onTap: disabled.contains(feature.route)
+                        ? () => showFeatureNotice(
+                            context,
+                            feature.name,
+                            routeFeatures[feature.route]!,
+                          )
+                        : () => Navigator.pushNamed(
+                            context,
+                            feature.route,
+                            arguments: {
+                              'language': context
+                                  .read<SettingsService>()
+                                  .selectedLanguage,
+                            },
+                          ),
                     child: Padding(
                       padding: const EdgeInsets.all(13),
                       child: Column(
@@ -532,13 +586,19 @@ class _FeatureGrid extends StatelessWidget {
                           DecoratedBox(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(12),
-                              color: colors.primaryContainer,
+                              color: disabled.contains(feature.route)
+                                  ? const Color(0xFFB22430)
+                                  : colors.primaryContainer,
                             ),
                             child: Padding(
                               padding: const EdgeInsets.all(8),
                               child: Icon(
-                                feature.icon,
-                                color: colors.primary,
+                                disabled.contains(feature.route)
+                                    ? Icons.close_rounded
+                                    : feature.icon,
+                                color: disabled.contains(feature.route)
+                                    ? Colors.white
+                                    : colors.onPrimaryContainer,
                                 size: 21,
                               ),
                             ),
@@ -548,13 +608,25 @@ class _FeatureGrid extends StatelessWidget {
                             feature.name,
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w700,
+                              color: disabled.contains(feature.route)
+                                  ? Colors.black
+                                  : null,
+                              decoration: disabled.contains(feature.route)
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                              decorationColor: Colors.black,
+                              decorationThickness: 2.5,
                             ),
                           ),
                           const SizedBox(height: 3),
                           AppText(
-                            feature.detail,
+                            disabled.contains(feature.route)
+                                ? 'Temporarily unavailable · Tap for details'
+                                : feature.detail,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
+                              color: disabled.contains(feature.route)
+                                  ? const Color(0xFF55121B)
+                                  : colors.onSurfaceVariant,
                             ),
                           ),
                         ],

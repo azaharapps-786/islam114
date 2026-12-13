@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_strings.dart';
+import '../../core/l10n/prayer_clock.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/themes/app_theme.dart';
 import '../../data/services/quran_repository.dart';
@@ -130,6 +131,16 @@ class SettingsPage extends StatelessWidget {
                   ),
                   SwitchListTile(
                     title: const AppText('Use 24-hour prayer times'),
+                    subtitle: AppText(
+                      'Preview: {time}',
+                      values: {
+                        'time': formatPrayerTime(
+                          context,
+                          const TimeOfDay(hour: 18, minute: 30),
+                          settings.prayer24Hour,
+                        ),
+                      },
+                    ),
                     value: settings.prayer24Hour,
                     onChanged: settings.setPrayer24Hour,
                   ),

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_strings.dart';
 import '../../core/services/remote_config_service.dart';
+import '../widgets/feature_notice.dart';
 
 class MoreOptionsPage extends StatelessWidget {
   const MoreOptionsPage({super.key});
@@ -20,7 +21,7 @@ class MoreOptionsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final remote = context.watch<RemoteConfigService>();
     final colors = Theme.of(context).colorScheme;
-    final items = _items.where((item) => !remote.isFeatureDisabled(item.$4));
+    final items = _items;
     return Scaffold(
       appBar: AppBar(title: const AppText('Explore')),
       body: items.isEmpty
@@ -31,7 +32,7 @@ class MoreOptionsPage extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    for (final (title, icon, route, _) in items)
+                    for (final (title, icon, route, key) in items)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Card(
@@ -45,9 +46,19 @@ class MoreOptionsPage extends StatelessWidget {
                               foregroundColor: colors.onSecondaryContainer,
                               child: Icon(icon),
                             ),
-                            title: AppText(title),
+                            title: AppText(
+                              title,
+                              style: remote.isFeatureDisabled(key)
+                                  ? TextStyle(
+                                      color: colors.error,
+                                      decoration: TextDecoration.lineThrough,
+                                    )
+                                  : null,
+                            ),
                             trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () => Navigator.pushNamed(context, route),
+                            onTap: () => remote.isFeatureDisabled(key)
+                                ? showFeatureNotice(context, title, key)
+                                : Navigator.pushNamed(context, route),
                           ),
                         ),
                       ),

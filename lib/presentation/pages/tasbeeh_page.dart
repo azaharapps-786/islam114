@@ -1,4 +1,5 @@
 import '../../core/l10n/app_strings.dart';
+
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/services/settings_service.dart';
 
 class TasbeehPage extends StatefulWidget {
@@ -25,7 +27,7 @@ class _TasbeehPageState extends State<TasbeehPage> {
   bool _haptic = true;
   bool _ready = false;
   bool _storageFailed = false;
-  AudioPlayer? _audio;
+  AudioPool? _audio;
   SharedPreferences? _preferences;
   Timer? _clock;
   Future<void> _writes = Future.value();
@@ -65,6 +67,7 @@ class _TasbeehPageState extends State<TasbeehPage> {
         }
         _ready = true;
       });
+      if (_sound) unawaited(_prepareAudio());
     } catch (_) {
       if (mounted)
         setState(() {
@@ -98,13 +101,40 @@ class _TasbeehPageState extends State<TasbeehPage> {
     _save((prefs) => prefs.setInt('count_$date', total));
   }
 
+  Future<void> _prepareAudio() async {
+    if (_audio != null || _preparingAudio) return;
+    _preparingAudio = true;
+    try {
+      final audio = await AudioPool.createFromAsset(
+        path: 'sounds/tap_sound.mp3',
+        minPlayers: 4,
+        maxPlayers: 6,
+      );
+      if (mounted) {
+        _audio = audio;
+      } else {
+        await audio.dispose();
+      }
+    } catch (_) {
+      // Counting remains available if the device cannot play audio.
+    } finally {
+      _preparingAudio = false;
+    }
+  }
+
+  bool _preparingAudio = false;
+
   Future<void> _playTap() async {
     if (!_sound) return;
     try {
-      final player = _audio ??= AudioPlayer();
-      await player.play(AssetSource('sounds/tap_sound.mp3'));
+      final audio = _audio;
+      if (audio == null) {
+        await _prepareAudio();
+      } else {
+        await audio.start();
+      }
     } catch (_) {
-      // The counter also works on platforms without audio playback.
+      // Audio feedback is optional.
     }
   }
 
@@ -204,6 +234,7 @@ class _TasbeehPageState extends State<TasbeehPage> {
                     final value = !_sound;
                     setState(() => _sound = value);
                     _save((prefs) => prefs.setBool('sound_enabled', value));
+                    if (value) unawaited(_prepareAudio());
                   },
           ),
           IconButton(
@@ -413,6 +444,29 @@ class _TasbeehPageState extends State<TasbeehPage> {
                                 ),
                               ),
                               trailing: Text('${entry.value}'),
+                            ),
+                          if (days.length > 14)
+                            TextButton(
+                              onPressed: () => showModalBottomSheet<void>(
+                                context: context,
+                                useSafeArea: true,
+                                builder: (context) => ListView.builder(
+                                  itemCount: days.length,
+                                  itemBuilder: (context, index) {
+                                    final entry = days[index];
+                                    return ListTile(
+                                      title: Text(
+                                        MaterialLocalizations.of(context)
+                                            .formatFullDate(
+                                              DateTime.parse(entry.key),
+                                            ),
+                                      ),
+                                      trailing: Text('${entry.value}'),
+                                    );
+                                  },
+                                ),
+                              ),
+                              child: const AppText('View all counts'),
                             ),
                         ],
                       ),

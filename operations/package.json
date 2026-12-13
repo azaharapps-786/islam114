@@ -1,0 +1,14 @@
+{
+  "name": "islam114-admin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test admin-state.test.mjs functions/test/*.test.js && node test/admin-ui.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  },
+  "engines": {
+    "node": ">=22.22.2"
+  }
+}
