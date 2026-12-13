@@ -1,21 +1,27 @@
 import 'package:flutter/material.dart';
+
+import '../../core/l10n/app_strings.dart';
 import '../../data/models/quran_dictionary_model.dart';
 
 class DictionaryItemCard extends StatelessWidget {
   final QuranDictionaryItem item;
   final double fontScale;
   final String readingMode;
+  final String language;
 
   const DictionaryItemCard({
     super.key,
     required this.item,
     required this.fontScale,
     required this.readingMode,
+    this.language = 'english',
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final arabicOnly = language == 'arabic';
+    final verse = arabicOnly ? item.arabicVersePart : item.verseTranslation;
 
     // Adjust padding and spacing based on reading mode
     double cardPadding = 16.0;
@@ -35,9 +41,7 @@ class DictionaryItemCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 16.0),
       elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12.0),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.0)),
       child: Padding(
         padding: EdgeInsets.all(cardPadding),
         child: Column(
@@ -52,7 +56,9 @@ class DictionaryItemCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        item.title,
+                        language == 'english' && item.translation.isNotEmpty
+                            ? item.translation
+                            : item.title,
                         style: TextStyle(
                           fontSize: 20 * fontScale,
                           fontWeight: FontWeight.bold,
@@ -60,19 +66,23 @@ class DictionaryItemCard extends StatelessWidget {
                         ),
                       ),
                       SizedBox(height: titleSpacing),
-                      Text(
-                        item.subheading,
-                        style: TextStyle(
-                          fontSize: 16 * fontScale,
-                          fontStyle: FontStyle.italic,
-                          color: theme.colorScheme.onSurface.withOpacity(0.7),
+                      if (language == 'english')
+                        Text(
+                          item.subheading,
+                          style: TextStyle(
+                            fontSize: 16 * fontScale,
+                            fontStyle: FontStyle.italic,
+                            color: theme.colorScheme.onSurface.withOpacity(0.7),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.primary.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
@@ -105,7 +115,7 @@ class DictionaryItemCard extends StatelessWidget {
             ],
 
             // Transliteration
-            if (item.transliteration.isNotEmpty) ...[
+            if (!arabicOnly && item.transliteration.isNotEmpty) ...[
               Text(
                 item.transliteration,
                 style: TextStyle(
@@ -118,9 +128,11 @@ class DictionaryItemCard extends StatelessWidget {
             ],
 
             // Translation
-            if (item.translation.isNotEmpty) ...[
+            if (language == 'assamese' && item.translation.isNotEmpty) ...[
               Text(
-                item.translation,
+                context.tr('English word gloss: {word}', {
+                  'word': item.translation,
+                }),
                 style: TextStyle(
                   fontSize: 16 * fontScale,
                   color: theme.colorScheme.onSurface,
@@ -130,7 +142,7 @@ class DictionaryItemCard extends StatelessWidget {
             ],
 
             // Arabic Verse Part
-            if (item.arabicVersePart.isNotEmpty) ...[
+            if (verse.isNotEmpty) ...[
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -142,12 +154,14 @@ class DictionaryItemCard extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  item.arabicVersePart,
+                  verse,
                   style: TextStyle(
                     fontSize: 18 * fontScale,
                     color: theme.colorScheme.onSurface,
                   ),
-                  textDirection: TextDirection.rtl,
+                  textDirection: arabicOnly
+                      ? TextDirection.rtl
+                      : TextDirection.ltr,
                   textAlign: TextAlign.center,
                 ),
               ),

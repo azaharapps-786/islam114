@@ -43,3 +43,13 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local signing material
+android/key.properties
+*.keystore
+*.jks
+
+.secret.local
+.firebase/
+*firebase-adminsdk*.json
+firebase-debug.log*

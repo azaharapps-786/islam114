@@ -101,7 +101,19 @@ class SettingsService with ChangeNotifier {
   String get selectedLanguage => _selectedLanguage;
   Map<String, Map<String, dynamic>> get lastReadMarks => _lastReadMarks;
 
-  Future<void> loadSettings() => _load ??= _readSettings();
+  Future<void> loadSettings() => _load ??= _safeReadSettings();
+
+  Future<void> _safeReadSettings() async {
+    try {
+      await _readSettings();
+    } catch (error) {
+      // Keep stored data untouched if an old or damaged preference has a wrong type.
+      debugPrint(
+        'Some local settings could not be restored: ${error.runtimeType}',
+      );
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   Future<void> _readSettings() async {
     try {

@@ -167,8 +167,6 @@ class PrayerTimesProvider extends ChangeNotifier {
 
   Future<void> changeDate(DateTime value) async {
     final date = DateUtils.dateOnly(value);
-    if (date.isBefore(_offset(today, -7)) || date.isAfter(_offset(today, 7)))
-      return;
     _date = date;
     await _load();
   }
@@ -224,8 +222,7 @@ class PrayerTimesProvider extends ChangeNotifier {
       var result = await fetch(date, renew: refresh);
       if (!_isCurrent(request)) return;
       if (result == null) {
-        _error =
-            'Prayer times could not be loaded. Check your connection and try again.';
+        _error = 'Prayer times could not be loaded. Check your connection and try again.';
         return;
       }
       if (_timeZonesReady)

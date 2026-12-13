@@ -1,5 +1,64 @@
 const translations = {
   "assamese": {
+    "About {minutes} minutes remaining": "প্ৰায় {minutes} মিনিট বাকী আছে",
+    "Estimated time remaining": "বাকী থকা আনুমানিক সময়",
+    "Hours : Minutes : Seconds : Milliseconds":
+        "ঘণ্টা : মিনিট : ছেকেণ্ড : মিলিছেকেণ্ড",
+    "The team has not provided an end time.":
+        "দলটোৱে শেষ হোৱাৰ সময় এতিয়াও দিয়া নাই।",
+    "The estimate may change. Access returns when maintenance ends.":
+        "আনুমানিক সময় সলনি হ’ব পাৰে। ৰক্ষণাবেক্ষণ শেষ হ’লে এপ পুনৰ খুলিব।",
+    "Maintenance is in progress. Please try again later.":
+        "ৰক্ষণাবেক্ষণ চলি আছে। অনুগ্ৰহ কৰি পিছত পুনৰ চেষ্টা কৰক।",
+
+    "Temporarily unavailable · Tap for details":
+        "সাময়িকভাৱে উপলব্ধ নহয় · সবিশেষ চাবলৈ টিপক",
+    "Black and white bordered": "ক’লা-বগা সীমাৰেখাযুক্ত",
+    "Preview: {time}": "আগজাননী: {time}",
+    "Azan, fonts and artwork": "আজান, আখৰশৈলী আৰু চিত্ৰ",
+    "The app bundles an azan recording, sound effects, the Uthmanic Hafs font and artwork. Exact distributor and permission records for these materials are still being verified.":
+        "এপটোত আজানৰ ৰেকৰ্ডিং, ধ্বনি, উছমানী হাফছ আখৰশৈলী আৰু চিত্ৰ আছে। এই সামগ্ৰীসমূহৰ সঠিক বিতৰক আৰু অনুমতিৰ নথি এতিয়াও পৰীক্ষা কৰি থকা হৈছে।",
+    "Firebase delivers app configuration, banners and update notices.":
+        "Firebase-এ এপৰ বিন্যাস, ঘোষণা আৰু আপডেটৰ জাননী যোগান ধৰে।",
+    "Location and local data controls":
+        "অৱস্থান আৰু যন্ত্ৰত সংৰক্ষিত তথ্যৰ নিয়ন্ত্ৰণ",
+    "You can enter coordinates manually or revoke location access in Android Settings. Removing app data clears journal entries, saved locations, alarm settings and other preferences stored by this installation.":
+        "আপুনি নিজে স্থানাংক লিখিব পাৰে বা Android-ৰ ছেটিংছত অৱস্থানৰ অনুমতি প্ৰত্যাহাৰ কৰিব পাৰে। এপৰ তথ্য মচিলে এই ইনষ্টলেশ্যনত সংৰক্ষিত আমলনামা, অৱস্থান, এলাৰ্মৰ ছেটিংছ আৰু অন্যান্য পছন্দ মচি যাব।",
+    "Third-party services": "তৃতীয় পক্ষৰ সেৱা",
+    "Prayer timetable requests include the chosen date, calculation options and rounded coordinates. Device geocoding may use the platform’s service to name a location.":
+        "নামাজৰ সময়ৰ অনুৰোধত বাছনি কৰা তাৰিখ, গণনা পদ্ধতি আৰু সীমিত নিখুঁততাৰ স্থানাংক পঠোৱা হয়। স্থানৰ নাম উলিয়াবলৈ যন্ত্ৰটোৱে প্লেটফৰ্মৰ সেৱা ব্যৱহাৰ কৰিব পাৰে।",
+    "Reporting a rights concern": "স্বত্ব সম্পৰ্কীয় সমস্যা জনাওক",
+    "Send the affected screen or asset, the original source, and a way for us to contact you. We will review the report and correct or remove material as appropriate.":
+        "সমস্যা থকা পৰ্দা বা সামগ্ৰী, মূল উৎস আৰু আপোনাৰ সৈতে যোগাযোগৰ উপায় পঠিয়াওক। আমি পৰীক্ষা কৰি প্ৰয়োজন অনুসৰি সামগ্ৰী সংশোধন বা আঁতৰাম।",
+    "Arabic": "আৰবী",
+    "Islam114 brings together Quran reading, Hadith, prayer times, Qibla, Tasbeeh and a private journal.":
+        "Islam114-ত কোৰআন পঠন, হাদীছ, নামাজৰ সময়, কিবলা, তাছবীহ আৰু ব্যক্তিগত আমলনামা একেলগে পোৱা যায়।",
+    "Sources and credits": "উৎস আৰু কৃতজ্ঞতা",
+    "AlAdhan calculates the timetable. For congregational prayer, check your local mosque.":
+        "AlAdhan-এ নামাজৰ সময় গণনা কৰে। জামাতৰ সময়ৰ বাবে স্থানীয় মছজিদৰ সময়সূচী চাওক।",
+    "Quran and dictionary": "কোৰআন আৰু অভিধান",
+    "The app includes Arabic Quran text, translations, tafseer and a word index. Dictionary verse translations and individual word glosses are shown separately.":
+        "এপটোত কোৰআনৰ আৰবী পাঠ, অনুবাদ, তাফছীৰ আৰু শব্দসূচী আছে। অভিধানত আয়াতৰ অনুবাদ আৰু একোটা শব্দৰ অৰ্থ পৃথকে দেখুওৱা হয়।",
+    "Narrations are from the bundled Arabic and English edition of Imam al-Bukhari’s collection. Numbering can vary by edition.":
+        "বৰ্ণনাসমূহ ইমাম আল-বুখাৰীৰ সংকলনৰ এপত সন্নিৱিষ্ট আৰবী আৰু ইংৰাজী সংস্কৰণৰ পৰা লোৱা হৈছে। সংস্কৰণ অনুসৰি নম্বৰ বেলেগ হ’ব পাৰে।",
+    "The study book includes a bibliography in its own table of contents.":
+        "অধ্যয়ন গ্ৰন্থখনৰ সূচীপত্ৰতে তথ্যসূত্ৰৰ তালিকা আছে।",
+    "Lato typeface": "Lato আখৰশৈলী",
+    "Łukasz Dziedzic and tyPoland · SIL Open Font License 1.1":
+        "Łukasz Dziedzic আৰু tyPoland · SIL Open Font License 1.1",
+    "Open-source licenses": "মুক্ত উৎসৰ অনুজ্ঞাপত্ৰসমূহ",
+    "Privacy and permissions": "গোপনীয়তা আৰু অনুমতি",
+    "Qibla calculates the direction on your device. Prayer times send rounded coordinates and timetable choices to AlAdhan. Your journal and Tasbeeh counts are stored on your device. Azan alarms use Android’s alarm and notification permissions.":
+        "কিবলাৰ দিশ আপোনাৰ যন্ত্ৰতে গণনা কৰা হয়। নামাজৰ সময়ৰ বাবে সীমিত নিখুঁততাৰ স্থানাংক আৰু সময়সূচীৰ পছন্দ AlAdhan-লৈ পঠোৱা হয়। আমলনামা আৰু তাছবীহৰ গণনা আপোনাৰ যন্ত্ৰতে সংৰক্ষণ কৰা হয়। আজানৰ এলাৰ্মে Android-ৰ এলাৰ্ম আৰু জাননীৰ অনুমতি ব্যৱহাৰ কৰে।",
+    "Rights and contact": "স্বত্ব আৰু যোগাযোগ",
+    "Third-party texts, translations, recordings and fonts retain their applicable rights and terms. Contact us with the source and edition if you spot a missing credit, an error, or a permissions concern.":
+        "তৃতীয় পক্ষৰ পাঠ, অনুবাদ, ৰেকৰ্ডিং আৰু আখৰশৈলীৰ প্ৰযোজ্য স্বত্ব আৰু চৰ্ত বাহাল থাকে। উৎসৰ স্বীকৃতি বাদ পৰিলে, ভুল দেখিলে বা অনুমতিৰ সমস্যা থাকিলে উৎস আৰু সংস্কৰণ উল্লেখ কৰি আমাৰ সৈতে যোগাযোগ কৰক।",
+    "Contact AzaharApps": "AzaharApps-ৰ সৈতে যোগাযোগ",
+    "Read from here": "ইয়াৰ পৰা পঢ়ক",
+    "View all counts": "সকলো গণনা চাওক",
+    "Saved journal days": "আমলনামাৰ সংৰক্ষিত দিন",
+    "No saved days": "কোনো দিনৰ তথ্য সংৰক্ষিত নাই",
+    "English word gloss: {word}": "শব্দটোৰ ইংৰাজী অৰ্থ: {word}",
     "Calculated Hijri dates can differ from local moon sighting.":
         "গণনা কৰি নিৰ্ধাৰণ কৰা হিজৰী তাৰিখ স্থানীয় চন্দ্ৰ দৰ্শনৰ পৰা বেলেগ হ’ব পাৰে।",
     "Home": "মুখ্য পৃষ্ঠা",
@@ -359,6 +418,7 @@ const translations = {
     "Day of Arafah": "আৰাফাৰ দিন",
     "Eid al-Adha": "ঈদুল আজহা",
     "Day of Tashreeq ({day})": "তাশৰীকৰ দিন ({day} জিলহজ)",
+    "Refresh location": "অৱস্থান পুনৰ লওক",
   },
   "bengali": {
     "Calculated Hijri dates can differ from local moon sighting.":

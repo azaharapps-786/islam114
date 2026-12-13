@@ -1,8 +1,8 @@
 name: islam114
-description: A new Flutter project for Islam114.
+description: Islam114 — Quran, prayer, learning and personal practice.
 publish_to: 'none'
 
-version: 2.1.0+5
+version: 2.3.0+10
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
@@ -44,6 +44,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/licenses/Lato-OFL.txt
     - assets/images/
     - assets/icons/
     - assets/sounds/
@@ -52,7 +53,6 @@ flutter:
     - assets/books/quran_and_science/
     - assets/audio/azan.mp3
     - assets/dictionaries/quran_dictionary_english.json
-    - assets/dictionaries/quran_dictionary_assamese.json
     - assets/data/sahih_al_bukhari.json
     - assets/data/surah_list_english.json
     - assets/data/surah_list_assamese.json

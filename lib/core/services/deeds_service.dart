@@ -20,6 +20,14 @@ class DeedsService extends ChangeNotifier {
   bool loaded = false;
   bool storageFailed = false;
 
+  List<DateTime> get recordedDays =>
+      _days.keys
+          .map(DateTime.tryParse)
+          .whereType<DateTime>()
+          .where((day) => !day.isAfter(DateUtils.dateOnly(DateTime.now())))
+          .toList()
+        ..sort((a, b) => b.compareTo(a));
+
   String keyFor(DateTime day) =>
       '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
 

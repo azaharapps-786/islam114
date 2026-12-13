@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:islam114/data/models/quran_dictionary_model.dart';
@@ -9,12 +10,21 @@ class QuranDictionaryService {
   static Future<List<QuranDictionaryItem>> loadDictionary(
     String language,
   ) async {
-    final edition = language == 'assamese' ? language : 'english';
+    final edition = const {'assamese', 'arabic'}.contains(language)
+        ? language
+        : 'english';
     final pending = _editions.putIfAbsent(edition, () async {
-      final text = await rootBundle.loadString(
-        'assets/dictionaries/quran_dictionary_$edition.json',
-      );
-      return compute(_parse, text);
+      final files = await Future.wait([
+        rootBundle.loadString(
+          'assets/dictionaries/quran_dictionary_english.json',
+        ),
+        if (edition != 'arabic')
+          rootBundle.loadString('assets/data/quran_$edition.json'),
+      ]);
+      return compute(_parse, (
+        dictionary: files.first,
+        verses: files.length > 1 ? files.last : null,
+      ));
     });
     try {
       return await pending;
@@ -24,10 +34,27 @@ class QuranDictionaryService {
     }
   }
 
-  static List<QuranDictionaryItem> _parse(String jsonText) {
-    final rows = jsonDecode(jsonText) as List;
-    final items = rows.map((row) => QuranDictionaryItem.fromJson(row)).toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
+  static List<QuranDictionaryItem> _parse(
+    ({String dictionary, String? verses}) data,
+  ) {
+    final rows = jsonDecode(data.dictionary) as List;
+    final verses = <String, String>{};
+    if (data.verses case final text?) {
+      for (final row in jsonDecode(text) as List) {
+        if (row['translation'] case final String translation) {
+          verses['${row['sura']}:${row['aya']}'] = translation;
+        }
+      }
+    }
+    final location = RegExp(r'(\d+):(\d+)');
+    final items = rows.map((row) {
+      final reference = location.firstMatch(row['location']?.toString() ?? '');
+      final verse = reference?.group(0);
+      return QuranDictionaryItem.fromJson({
+        ...row as Map<String, dynamic>,
+        'verse_translation': verses[verse] ?? '',
+      });
+    }).toList()..sort((a, b) => a.id.compareTo(b.id));
     return List.unmodifiable(items);
   }
 
@@ -141,7 +168,8 @@ class QuranDictionaryService {
       }
 
       // Priority 11: Translation exact match
-      if (item.translation.toLowerCase() == lowerQuery) {
+      if (item.translation.toLowerCase() == lowerQuery ||
+          item.verseTranslation.toLowerCase().contains(lowerQuery)) {
         results.add(item);
         addedIds.add(item.id);
         continue;
@@ -278,7 +306,7 @@ class QuranDictionaryService {
     String normalizedText = text
         .replaceAll(RegExp(r'[ًٌٍَُِّْ]'), '') // Remove Arabic diacritics
         .replaceAll(
-          RegExp(r'[^\w\s\u0600-\u06FF]'),
+          RegExp(r'[^\w\s\u0600-\u06FF\u0980-\u09FF]'),
           ' ',
         ) // Keep Arabic letters, numbers, and spaces
         .trim();

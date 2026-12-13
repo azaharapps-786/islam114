@@ -1,11 +1,14 @@
 import '../../core/l10n/app_strings.dart';
+
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:islam114/main.dart';
+
 import '../../core/services/settings_service.dart';
 import '../../data/models/quran_dictionary_model.dart';
 import '../../data/services/quran_dictionary_service.dart';
@@ -119,7 +122,8 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage>
         _fontScale = fontScale.clamp(0.8, 1.6);
         _isDarkMode = isDarkMode;
         _readingMode = readingMode;
-        _selectedLanguage = selectedLanguage == 'assamese'
+        _selectedLanguage =
+            const {'assamese', 'arabic'}.contains(selectedLanguage)
             ? selectedLanguage
             : 'english';
       });
@@ -500,6 +504,7 @@ class _QuranDictionaryPageState extends State<QuranDictionaryPage>
                                 item: _filteredItems[index],
                                 fontScale: settingsFontScale * _fontScale,
                                 readingMode: _readingMode,
+                                language: _selectedLanguage,
                               ),
                             );
                           },

@@ -7,6 +7,7 @@ class QuranDictionaryItem {
   final String translation;
   final String arabicVersePart;
   final String arabicWord;
+  final String verseTranslation;
 
   QuranDictionaryItem({
     required this.id,
@@ -17,6 +18,7 @@ class QuranDictionaryItem {
     required this.translation,
     required this.arabicVersePart,
     required this.arabicWord,
+    this.verseTranslation = '',
   });
 
   factory QuranDictionaryItem.fromJson(Map<String, dynamic> json) {
@@ -41,6 +43,7 @@ class QuranDictionaryItem {
       translation: _parseToString(json['translation']),
       arabicVersePart: _parseToString(json['arabic_verse_part']),
       arabicWord: _parseToString(json['arabic_word']),
+      verseTranslation: _parseToString(json['verse_translation']),
     );
   }
 
@@ -75,6 +78,7 @@ class QuranDictionaryItem {
       'translation': translation,
       'arabic_verse_part': arabicVersePart,
       'arabic_word': arabicWord,
+      'verse_translation': verseTranslation,
     };
   }
 }

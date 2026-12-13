@@ -1,199 +1,155 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import '../utils/app_version.dart';
 
+/// One read-only live configuration stream. Administrative writes live on the server.
 class RemoteConfigService extends ChangeNotifier {
-  FirebaseFirestore get _db => FirebaseFirestore.instance;
-
-  // ── Config state ─────────────────────────────────────────────────────
-  bool _maintenanceMode = false;
+  bool _disposed = false;
+  bool _initialized = false;
+  bool _maintenance = false;
+  DateTime? _maintenanceUntil;
   String _maintenanceMessage = '';
   bool _forceUpdate = false;
   String _forceUpdateMessage = '';
-  String _minSupportedVersion = '1.0.0';
-  Map<String, bool> _disabledFeatures = {};
-  String? _forcedTheme;
-  String? _forcedLanguage;
-  bool _bannerEnabled = false;
+  String _minimum = '1.0.0';
+  Uri? _updateUrl;
+  Map<String, bool> _disabled = {};
+  Map<String, String> _notices = {};
+  bool _banner = false;
   String _bannerMessage = '';
   String _bannerType = 'info';
-  List<Map<String, dynamic>> _announcements = [];
-  List<Map<String, dynamic>> _pushMessages = [];
-  bool _isInitialized = false;
+  StreamSubscription? _configSub;
+  Timer? _expiry;
+  Future<PackageInfo>? _packageInfo;
 
-  // Getters
-  bool get isInitialized => _isInitialized;
-  bool get maintenanceMode => _maintenanceMode;
-  String get maintenanceMessage => _maintenanceMessage;
+  bool get isInitialized => _initialized;
+  bool get maintenanceMode =>
+      _maintenance &&
+      _maintenanceUntil != null &&
+      _maintenanceUntil!.isAfter(DateTime.now());
+  DateTime? get maintenanceUntil => _maintenanceUntil;
+  String get maintenanceMessage => _maintenanceMessage.isEmpty
+      ? 'Maintenance is in progress. Please try again later.'
+      : _maintenanceMessage;
   bool get forceUpdate => _forceUpdate;
   String get forceUpdateMessage => _forceUpdateMessage;
-  String get minSupportedVersion => _minSupportedVersion;
-  Map<String, bool> get disabledFeatures => _disabledFeatures;
-  String? get forcedTheme => _forcedTheme;
-  String? get forcedLanguage => _forcedLanguage;
-  bool get bannerEnabled => _bannerEnabled;
+  String get minSupportedVersion => _minimum;
+  Uri? get updateUrl => _updateUrl;
+  bool get bannerEnabled => _banner;
   String get bannerMessage => _bannerMessage;
   String get bannerType => _bannerType;
-  List<Map<String, dynamic>> get announcements => _announcements;
-  List<Map<String, dynamic>> get pushMessages => _pushMessages;
+  bool isFeatureDisabled(String key) =>
+      key != 'settings' && key != 'more_options' && _disabled[key] == true;
+  String? featureNotice(String key) => _notices[key];
 
-  /// Returns true if the admin has disabled this feature
-  bool isFeatureDisabled(String featureKey) =>
-      _disabledFeatures[featureKey] == true;
-
-  /// Returns count of currently disabled features
-  int get disabledCount => _disabledFeatures.values.where((v) => v).length;
-
-  // ── Callbacks (for specific actions like showing block screens) ──────
-  VoidCallback? onMaintenanceModeChanged;
-  VoidCallback? onForceUpdateRequired;
-  VoidCallback? onNewAnnouncement;
-  VoidCallback? onNewPushMessage;
-
-  StreamSubscription? _configSub;
-  StreamSubscription? _announcementSub;
-  StreamSubscription? _pushSub;
-
-  // ── Initialize ───────────────────────────────────────────────────────
   Future<void> initialize() async {
+    if (_disposed || _configSub != null) return;
     try {
-      // Listen to app config — this is the SINGLE source of truth
-      _configSub = _db
-          .collection('app_config')
-          .doc('current')
+      _configSub = FirebaseFirestore.instance
+          .doc('app_config/current')
           .snapshots()
-          .listen((snapshot) {
-            if (!snapshot.exists) return;
-            final data = snapshot.data()!;
-
-            // Snapshot old values to detect changes
-            final oldMaintenance = _maintenanceMode;
-            final oldForceUpdate = _forceUpdate;
-
-            // ── Update ALL fields from Firestore ────────────────────────
-            _maintenanceMode = data['maintenance_mode'] == true;
-            _maintenanceMessage = _asString(data['maintenance_message']) ?? '';
-            _forceUpdate = data['force_update'] == true;
-            _forceUpdateMessage = _asString(data['force_update_message']) ?? '';
-            _minSupportedVersion =
-                _asString(data['min_supported_version']) ?? '1.0.0';
-            final features = data['disabled_features'];
-            _disabledFeatures = features is Map
-                ? {
-                    for (final entry in features.entries)
-                      if (entry.key is String && entry.value is bool)
-                        entry.key as String: entry.value as bool,
-                  }
-                : {};
-            _forcedTheme = _asString(data['forced_theme']);
-            _forcedLanguage = _asString(data['forced_language']);
-            _bannerEnabled = data['banner_enabled'] == true;
-            _bannerMessage = _asString(data['banner_message']) ?? '';
-            _bannerType = _asString(data['banner_type']) ?? 'info';
-
-            _isInitialized = true;
-
-            // ── Fire specific callbacks for blocking screens ────────────
-            if (oldMaintenance != _maintenanceMode) {
-              onMaintenanceModeChanged?.call();
-            }
-            if (!oldForceUpdate && _forceUpdate) {
-              onForceUpdateRequired?.call();
-            }
-
-            // ── Notify ALL listeners (banner, theme, features, etc.) ────
-            //    This makes Provider.of<RemoteConfigService> in the UI
-            //    trigger a rebuild whenever ANY config field changes.
-            notifyListeners();
-          }, onError: _reportStreamError);
-
-      // Listen to active announcements
-      _announcementSub = _db
-          .collection('announcements')
-          .where('active', isEqualTo: true)
-          .snapshots()
-          .listen((snapshot) {
-            _announcements = snapshot.docs
-                .map((d) => {'id': d.id, ...d.data()})
-                .toList();
-            if (_announcements.isNotEmpty) onNewAnnouncement?.call();
-          }, onError: _reportStreamError);
-
-      // Listen to push messages
-      _pushSub = _db
-          .collection('push_messages')
-          .where('status', isEqualTo: 'sent')
-          .orderBy('created_at', descending: true)
-          .snapshots()
-          .listen((snapshot) {
-            final newMsgs = snapshot.docs
-                .map((d) => {'id': d.id, ...d.data()})
-                .toList();
-            if (newMsgs.length > _pushMessages.length) {
-              onNewPushMessage?.call();
-            }
-            _pushMessages = newMsgs;
-          }, onError: _reportStreamError);
-    } catch (e) {
-      debugPrint('RemoteConfigService initialize error: $e');
+          .listen(
+            (snapshot) {
+              if (!_disposed)
+                applyConfig(snapshot.data() ?? <String, dynamic>{});
+            },
+            onError: (Object error, StackTrace stack) {
+              debugPrint(
+                'Remote configuration unavailable: ${error.runtimeType}',
+              );
+            },
+          );
+    } catch (error) {
+      debugPrint('Remote initialization unavailable: ${error.runtimeType}');
     }
   }
 
-  String? _asString(Object? value) => value is String ? value : null;
-
-  void _reportStreamError(Object error, StackTrace stack) {
-    debugPrint('Remote configuration is unavailable: ${error.runtimeType}');
+  void applyConfig(Map<String, dynamic> data) {
+    if (_disposed) return;
+    _maintenance = data['maintenance_mode'] == true;
+    _maintenanceMessage = _string(data['maintenance_message']);
+    final until = data['maintenance_until'];
+    _maintenanceUntil = until is int && until > 0 && until < 8640000000000000
+        ? DateTime.fromMillisecondsSinceEpoch(until)
+        : null;
+    _forceUpdate = data['force_update'] == true;
+    _forceUpdateMessage = _string(data['force_update_message']);
+    _minimum = data['min_supported_version'] is String
+        ? data['min_supported_version'] as String
+        : '1.0.0';
+    final url = Uri.tryParse(_string(data['update_url']));
+    _updateUrl =
+        url != null &&
+            url.scheme == 'https' &&
+            url.host.isNotEmpty &&
+            url.userInfo.isEmpty
+        ? url
+        : null;
+    final disabled = data['disabled_features'];
+    _disabled = disabled is Map
+        ? {
+            for (final entry in disabled.entries)
+              if (entry.key is String && entry.value is bool)
+                entry.key as String: entry.value as bool,
+          }
+        : {};
+    final notices = data['feature_notices'];
+    _notices = notices is Map
+        ? {
+            for (final entry in notices.entries)
+              if (entry.key is String &&
+                  entry.value is String &&
+                  (entry.value as String).trim().isNotEmpty)
+                entry.key as String: (entry.value as String).trim(),
+          }
+        : {};
+    _banner = data['banner_enabled'] == true;
+    _bannerMessage = _string(data['banner_message']);
+    _bannerType = ['info', 'warning', 'success'].contains(data['banner_type'])
+        ? data['banner_type'] as String
+        : 'info';
+    _initialized = true;
+    _scheduleExpiry();
+    notifyListeners();
   }
 
-  // ── Language override helper ─────────────────────────────────────────
-  /// Called from main.dart to apply admin-forced language.
-  /// Only acts if the admin has set a forced language.
-  /// Your SettingsService needs this method — add it there.
-  void setLanguageIfOverridden(String language) {
-    // This is a signal to SettingsService to override the user's
-    // language preference. The actual implementation lives in
-    // SettingsService (see note below).
-    debugPrint('Admin forced language: $language');
-  }
-
-  // ── Device check ─────────────────────────────────────────────────────
-  Future<bool> isDeviceBlocked(String deviceId) async {
-    try {
-      final doc = await _db.collection('blocked_devices').doc(deviceId).get();
-      return doc.exists;
-    } catch (_) {
-      return false;
+  void _scheduleExpiry() {
+    _expiry?.cancel();
+    final until = _maintenanceUntil;
+    if (!_maintenance || until == null) return;
+    final remaining = until.difference(DateTime.now());
+    if (remaining > Duration.zero) {
+      _expiry = Timer(remaining, () {
+        if (!_disposed) notifyListeners();
+      });
     }
   }
 
-  // ── Version check ────────────────────────────────────────────────────
+  void refreshMaintenance() {
+    if (!_disposed) {
+      _scheduleExpiry();
+      notifyListeners();
+    }
+  }
+
+  String _string(Object? value) => value is String ? value : '';
+
   Future<bool> isVersionSupported() async {
     try {
-      final info = await PackageInfo.fromPlatform();
-      final current = info.version;
-      return _compareVersions(current, _minSupportedVersion) >= 0;
+      final info = await (_packageInfo ??= PackageInfo.fromPlatform());
+      return compareAppVersions(info.version, _minimum) >= 0;
     } catch (_) {
       return true;
     }
   }
 
-  int _compareVersions(String a, String b) {
-    final aParts = a.split('.').map(int.parse).toList();
-    final bParts = b.split('.').map(int.parse).toList();
-    for (var i = 0; i < 3; i++) {
-      final aVal = i < aParts.length ? aParts[i] : 0;
-      final bVal = i < bParts.length ? bParts[i] : 0;
-      if (aVal != bVal) return aVal.compareTo(bVal);
-    }
-    return 0;
-  }
-
   @override
   void dispose() {
+    _disposed = true;
+    _expiry?.cancel();
     _configSub?.cancel();
-    _announcementSub?.cancel();
-    _pushSub?.cancel();
     super.dispose();
   }
 }

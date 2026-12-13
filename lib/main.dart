@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'core/providers/prayer_times_provider.dart';
 import 'core/l10n/app_strings.dart';
@@ -12,6 +15,7 @@ import 'core/services/remote_config_service.dart';
 import 'core/services/settings_service.dart';
 import 'core/themes/app_theme.dart';
 import 'firebase_options.dart';
+import 'presentation/widgets/maintenance_screen.dart';
 import 'presentation/pages/about_us_page.dart';
 import 'presentation/pages/allah_names_page.dart';
 import 'presentation/pages/amal_namah_dashboard.dart';
@@ -46,8 +50,6 @@ const routeFeatures = {
   '/calendar': 'calendar',
   '/hadith': 'hadith',
   '/namaz': 'namaz_times',
-  '/more': 'more_options',
-  '/settings': 'settings',
   '/darood': 'darood',
   '/allahNames': 'allah_names',
   '/niyat': 'niyat',
@@ -57,13 +59,29 @@ const routeFeatures = {
   '/amalNamah': 'amal_namah',
 };
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const Islam114App());
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Lato',
+    ], await rootBundle.loadString('assets/licenses/Lato-OFL.txt'));
+  });
+  final settings = SettingsService();
+  await settings.loadSettings().timeout(
+    const Duration(seconds: 3),
+    onTimeout: () {},
+  );
+  runApp(Islam114App(initialSettings: settings));
 }
 
 class Islam114App extends StatefulWidget {
-  const Islam114App({super.key, this.connectRemote = true});
+  const Islam114App({
+    super.key,
+    this.connectRemote = true,
+    this.initialSettings,
+  });
+
+  final SettingsService? initialSettings;
 
   final bool connectRemote;
 
@@ -72,7 +90,7 @@ class Islam114App extends StatefulWidget {
 }
 
 class _Islam114AppState extends State<Islam114App> {
-  final _settings = SettingsService();
+  late final _settings = widget.initialSettings ?? SettingsService();
   final _remote = RemoteConfigService();
   bool _updateRequired = false;
   int _versionRequest = 0;
@@ -101,7 +119,10 @@ class _Islam114AppState extends State<Islam114App> {
 
   Future<void> _checkVersion() async {
     final request = ++_versionRequest;
-    final required = _remote.forceUpdate && !await _remote.isVersionSupported();
+    final required =
+        _remote.forceUpdate &&
+        _remote.updateUrl != null &&
+        !await _remote.isVersionSupported();
     if (mounted && request == _versionRequest && required != _updateRequired) {
       setState(() => _updateRequired = required);
     }
@@ -119,55 +140,59 @@ class _Islam114AppState extends State<Islam114App> {
     final args = route.arguments;
     final title = (args is Map ? args['title'] : null);
     final feature = routeFeatures[route.name];
-    final Widget page;
-    if (feature != null && _remote.isFeatureDisabled(feature)) {
-      page = const _RouteMessage(
-        title: 'Feature unavailable',
-        message:
-            'This feature is temporarily unavailable. Please try again later.',
-      );
-    } else {
-      page = switch (route.name) {
-        '/' || '/home' => const HomePage(),
-        '/settings' => const SettingsPage(),
-        '/azanAlarms' => const AzanAlarmsPage(),
-        '/surahList' => const SurahListPage(),
-        '/surahDetail' => const SurahDetailPage(),
-        '/bookmarks' => const BookmarksPage(),
-        '/tasbeeh' => const TasbeehPage(),
-        '/namaz' => const NamazTimesPage(),
-        '/dictionary' => const QuranDictionaryPage(),
-        '/calendar' => const IslamicCalendarPage(),
-        '/more' => const MoreOptionsPage(),
-        '/hadith' => const BukhariHadithPage(),
-        '/qibla' => const QiblaPage(),
-        '/niyat' => const NiyatListPage(),
-        '/library' => const LibraryListPage(),
-        '/bookDetails' => BookDetailsPage(
-          chapterId: args is Map ? args['chapterId']?.toString() : null,
+    final page = switch (route.name) {
+      '/' || '/home' => const HomePage(),
+      '/settings' => const SettingsPage(),
+      '/azanAlarms' => const AzanAlarmsPage(),
+      '/surahList' => const SurahListPage(),
+      '/surahDetail' => const SurahDetailPage(),
+      '/bookmarks' => const BookmarksPage(),
+      '/tasbeeh' => const TasbeehPage(),
+      '/namaz' => const NamazTimesPage(),
+      '/dictionary' => const QuranDictionaryPage(),
+      '/calendar' => const IslamicCalendarPage(),
+      '/more' => const MoreOptionsPage(),
+      '/hadith' => const BukhariHadithPage(),
+      '/qibla' => const QiblaPage(),
+      '/niyat' => const NiyatListPage(),
+      '/library' => const LibraryListPage(),
+      '/bookDetails' => BookDetailsPage(
+        chapterId: args is Map ? args['chapterId']?.toString() : null,
+      ),
+      '/about' => const AboutUsPage(),
+      '/darood' => const DaroodPage(),
+      '/allahNames' => Builder(
+        builder: (context) => AllahNamesPage(
+          language: context.watch<SettingsService>().selectedLanguage,
         ),
-        '/about' => const AboutUsPage(),
-        '/darood' => const DaroodPage(),
-        '/allahNames' => Builder(
-          builder: (context) => AllahNamesPage(
-            language: context.watch<SettingsService>().selectedLanguage,
-          ),
+      ),
+      '/rabbanaDuas' => Builder(
+        builder: (context) => DuaPage(
+          language: context.watch<SettingsService>().selectedLanguage,
+          title: title is String ? title : 'Rabbana duas',
         ),
-        '/rabbanaDuas' => Builder(
-          builder: (context) => DuaPage(
-            language: context.watch<SettingsService>().selectedLanguage,
-            title: title is String ? title : 'Rabbana duas',
-          ),
-        ),
-        '/amalNamah' => const AmalNamahDashboard(),
-        _ => const _RouteMessage(
-          title: 'Page unavailable',
-          message: 'Return to Home to find this feature.',
-        ),
-      };
-    }
-    // Retain the incoming arguments for screens using ModalRoute.settings.
-    return MaterialPageRoute<void>(settings: route, builder: (_) => page);
+      ),
+      '/amalNamah' => const AmalNamahDashboard(),
+      _ => const _RouteMessage(
+        title: 'Page unavailable',
+        message: 'Return to Home to find this feature.',
+      ),
+    };
+    return MaterialPageRoute<void>(
+      settings: route,
+      builder: (_) => feature == null
+          ? page
+          : Consumer<RemoteConfigService>(
+              builder: (context, config, _) => config.isFeatureDisabled(feature)
+                  ? _RouteMessage(
+                      title: 'Feature unavailable',
+                      message:
+                          config.featureNotice(feature) ??
+                          'This feature is temporarily unavailable. Please try again later.',
+                    )
+                  : page,
+            ),
+    );
   }
 
   @override
@@ -225,27 +250,50 @@ class _Islam114AppState extends State<Islam114App> {
                   child: child!,
                 );
               }
-              if (_remote.maintenanceMode || _updateRequired) {
-                return _RouteMessage(
-                  title: _remote.maintenanceMode
-                      ? 'Maintenance'
-                      : 'Update required',
-                  message: _remote.maintenanceMode
-                      ? _remote.maintenanceMessage
-                      : _remote.forceUpdateMessage,
+              Widget? blockingScreen;
+              if (_remote.maintenanceMode) {
+                blockingScreen = MaintenanceScreen(
+                  message: _remote.maintenanceMessage,
+                  until: _remote.maintenanceUntil,
+                  onElapsed: _remote.refreshMaintenance,
+                );
+              } else if (_updateRequired) {
+                blockingScreen = _RouteMessage(
+                  title: 'Update required',
+                  message: _remote.forceUpdateMessage,
+                  updateUrl: _remote.updateUrl,
                 );
               }
               if (_remote.bannerEnabled &&
                   _remote.bannerMessage.trim().isNotEmpty) {
-                return Column(
+                child = Column(
                   children: [
                     Material(
-                      color: Theme.of(context).colorScheme.secondaryContainer,
+                      color: _remote.bannerType == 'warning'
+                          ? Theme.of(context).colorScheme.errorContainer
+                          : _remote.bannerType == 'success'
+                          ? Theme.of(context).colorScheme.tertiaryContainer
+                          : Theme.of(context).colorScheme.secondaryContainer,
                       child: SafeArea(
                         bottom: false,
                         child: Padding(
                           padding: const EdgeInsets.all(12),
-                          child: Text(_remote.bannerMessage),
+                          child: Text(
+                            _remote.bannerMessage,
+                            style: TextStyle(
+                              color: _remote.bannerType == 'warning'
+                                  ? Theme.of(
+                                      context,
+                                    ).colorScheme.onErrorContainer
+                                  : _remote.bannerType == 'success'
+                                  ? Theme.of(
+                                      context,
+                                    ).colorScheme.onTertiaryContainer
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.onSecondaryContainer,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -253,7 +301,24 @@ class _Islam114AppState extends State<Islam114App> {
                   ],
                 );
               }
-              return child!;
+              // Keep the Navigator and reader state mounted while access is paused.
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  ExcludeFocus(
+                    excluding: blockingScreen != null,
+                    child: Offstage(
+                      offstage: blockingScreen != null,
+                      child: TickerMode(
+                        enabled: blockingScreen == null,
+                        child: child!,
+                      ),
+                    ),
+                  ),
+                  if (blockingScreen != null)
+                    Positioned.fill(child: blockingScreen),
+                ],
+              );
             },
           );
         },
@@ -263,10 +328,15 @@ class _Islam114AppState extends State<Islam114App> {
 }
 
 class _RouteMessage extends StatelessWidget {
-  const _RouteMessage({required this.title, required this.message});
+  const _RouteMessage({
+    required this.title,
+    required this.message,
+    this.updateUrl,
+  });
 
   final String title;
   final String message;
+  final Uri? updateUrl;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -274,7 +344,38 @@ class _RouteMessage extends StatelessWidget {
     body: Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: AppText(message, textAlign: TextAlign.center),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppText(message, textAlign: TextAlign.center),
+            if (updateUrl case final url?) ...[
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () async {
+                  try {
+                    if (await launchUrl(
+                      url,
+                      mode: LaunchMode.externalApplication,
+                    ))
+                      return;
+                  } catch (_) {
+                    // Users can still copy the link below.
+                  }
+                  if (context.mounted) {
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      const SnackBar(
+                        content: AppText('Could not open the update link.'),
+                      ),
+                    );
+                  }
+                },
+                child: const AppText('Install update'),
+              ),
+              const SizedBox(height: 8),
+              SelectableText(url.toString(), textAlign: TextAlign.center),
+            ],
+          ],
+        ),
       ),
     ),
   );

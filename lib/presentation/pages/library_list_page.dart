@@ -1,3 +1,4 @@
+import '../widgets/feature_notice.dart';
 import '../../core/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 
@@ -23,7 +24,10 @@ class LibraryListPage extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => const BookTablePage(),
+                    builder: (_) => const RemoteFeatureGate(
+                      feature: 'library',
+                      child: BookTablePage(),
+                    ),
                   ),
                 ),
               ),

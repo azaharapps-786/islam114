@@ -1,3 +1,4 @@
+import '../../core/l10n/prayer_clock.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -234,16 +235,14 @@ class _AzanAlarmsPageState extends State<AzanAlarmsPage>
                               ? '{time} · Paused'
                               : '{time}',
                           values: {
-                            'time': MaterialLocalizations.of(context)
-                                .formatTimeOfDay(
-                                  TimeOfDay(
-                                    hour: (item['minute'] as int) ~/ 60,
-                                    minute: (item['minute'] as int) % 60,
-                                  ),
-                                  alwaysUse24HourFormat: context
-                                      .watch<SettingsService>()
-                                      .prayer24Hour,
-                                ),
+                            'time': formatPrayerTime(
+                              context,
+                              TimeOfDay(
+                                hour: (item['minute'] as int) ~/ 60,
+                                minute: (item['minute'] as int) % 60,
+                              ),
+                              context.watch<SettingsService>().prayer24Hour,
+                            ),
                           },
                         ),
                         onTap: _busy || !_allowed || !_notifications

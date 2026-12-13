@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102c25">
+  <title>Islam114 Admin</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./admin-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles-v20.css">
+  <script type="module" src="./app-v20.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="./"><span class="mark" aria-hidden="true">I</span><span>Islam114 <strong>Admin v2.0</strong></span></a>
+    <div class="bar-actions"><span id="environment" class="badge">Setup</span><button id="exit" type="button" class="quiet" hidden>Sign out</button></div>
+  </header>
+  <main>
+    <section id="gate" class="welcome panel">
+      <h1>Manage Islam114</h1>
+      <p id="gate-copy">Private administrator access. Sign in with your approved email and password.</p>
+      <p id="gate-error" role="alert" class="error"></p>
+      <form id="login-form" class="login-form">
+        <label for="email">Administrator email</label>
+        <input id="email" type="email" autocomplete="username" required maxlength="254">
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required maxlength="256">
+        <button id="login" type="submit" hidden>Sign in</button>
+      </form>
+      <p class="hint">Accounts are provisioned by the project owner. This panel has no signup, password-change or password-reset controls.</p>
+    </section>
+    <div id="desk" hidden>
+      <div class="page-head">
+        <div><h1>App controls</h1><p id="connection">Waiting for configuration…</p></div>
+        <div class="actions"><button id="reset" type="button" class="secondary">Reload live settings</button><button id="publish" type="button" disabled>Review and publish</button></div>
+      </div>
+      <p id="publish-help" role="status"></p><p id="history-status" role="status"></p><p id="status" role="status" aria-live="polite"></p>
+      <section id="sync" class="panel sync-panel" aria-label="Live settings changed" hidden>
+        <h2>Live settings changed</h2>
+        <p id="sync-message"></p>
+        <ul id="sync-list" class="changes"></ul>
+        <button id="sync-draft" type="button" class="secondary">Sync draft</button>
+      </section>
+      <section class="metrics" aria-label="Configuration overview">
+        <article class="metric"><small>Available in draft</small><strong id="available-count">0</strong></article>
+        <article class="metric"><small>Paused in draft</small><strong id="paused-count">0</strong></article>
+        <article class="metric"><small>Unpublished edits</small><strong id="change-count">0</strong></article>
+        <article class="metric"><small>Live access</small><strong id="live-access">Open</strong></article>
+      </section>
+      <nav class="tabs" aria-label="Dashboard sections">
+        <button type="button" data-tab="features" aria-pressed="true">Features</button>
+        <button type="button" data-tab="notices" aria-pressed="false">Notices and updates</button>
+        <button type="button" data-tab="history" aria-pressed="false">History</button>
+      </nav>
+      <section id="features" class="view">
+        <div class="feature-layout">
+          <div>
+            <div class="filters">
+              <label for="feature-search">Find a feature</label>
+              <input id="feature-search" type="search" placeholder="Search by name">
+              <label for="feature-filter">Show</label>
+              <select id="feature-filter"><option value="all">All features</option><option value="paused">Paused</option><option value="available">Available</option></select>
+            </div>
+            <div id="feature-grid" class="feature-grid" aria-label="Feature switches"></div>
+          </div>
+          <aside class="panel editor">
+            <h2 id="selected-name">Qibla</h2>
+            <label for="notice">Unavailable notice</label>
+            <textarea id="notice" rows="4" maxlength="500" placeholder="Qibla is temporarily unavailable while we check the compass."></textarea>
+            <p class="hint">Users see this message when they tap the disabled card. <span id="notice-length"></span></p>
+            <label for="notice-template">Start from a template</label>
+            <select id="notice-template">
+              <option value="">Choose…</option>
+              <option value="maintenance">Maintenance in progress</option>
+              <option value="review">Checking accuracy</option>
+              <option value="soon">Temporarily paused</option>
+            </select>
+            <div class="preview-frame">
+              <div id="preview" class="app-card">
+                <span id="preview-icon" aria-hidden="true">↗</span>
+                <strong id="preview-title">Qibla</strong>
+                <small id="preview-caption">Direction to the Kaaba</small>
+              </div>
+              <button id="preview-notice" type="button" class="secondary" disabled>Preview notice</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+      <section id="notices" class="view notices" hidden>
+        <article id="reopen-controls" class="panel reopen" hidden>
+          <div>
+            <h2>Restore normal access</h2>
+            <p>Stage both app-wide blocks to turn off. Feature pauses and banners keep their current draft values.</p>
+          </div>
+          <button id="reopen" type="button" class="secondary">Stage reopening</button>
+        </article>
+        <article class="panel">
+          <h2>In-app banner</h2>
+          <label class="switch-row"><input type="checkbox" data-field="banner_enabled"> Show banner</label>
+          <label for="banner-type">Tone</label>
+          <select id="banner-type" data-field="banner_type"><option value="info">Information</option><option value="warning">Warning</option><option value="success">Success</option></select>
+          <label for="banner-message">Banner message</label>
+          <textarea id="banner-message" data-field="banner_message" maxlength="500" rows="3"></textarea>
+          <p id="banner-preview" class="banner-preview" hidden></p>
+        </article>
+        <article id="maintenance-panel" class="panel critical-panel">
+          <h2>⚠ Maintenance</h2>
+          <p class="danger-copy">Blocks the app for every user. Owner approval and a master key are required to enable or extend it.</p>
+          <p id="maintenance-live" role="status"></p>
+          <output id="maintenance-countdown" class="maintenance-countdown" aria-label="Estimated remaining maintenance time"></output>
+          <label class="switch-row"><input type="checkbox" data-field="maintenance_mode"> Block access during maintenance</label>
+          <label for="maintenance-message">Maintenance message</label>
+          <textarea id="maintenance-message" data-field="maintenance_message" maxlength="500" rows="3"></textarea>
+          <label for="maintenance-end">Estimated end (your local time)</label>
+          <input id="maintenance-end" type="datetime-local" step="1">
+          <p class="hint">Required when enabled. Maximum 24 hours per approval. WINTER 26 reopens at this deadline; older versions reopen after the server expiry task runs.</p>
+        </article>
+        <article id="update-panel" class="panel critical-panel">
+          <h2>⚠ Required update</h2>
+          <p class="danger-copy">Can lock out older versions. Confirm the download works before enabling.</p>
+          <label class="switch-row"><input type="checkbox" data-field="force_update"> Block versions below the minimum</label>
+          <label for="minimum">Minimum supported version</label>
+          <input id="minimum" data-field="min_supported_version" placeholder="2.3.0.26" inputmode="decimal">
+          <label for="update-url">Public HTTPS update link</label>
+          <input id="update-url" data-field="update_url" type="url" maxlength="500">
+          <label for="update-message">Message for older versions</label>
+          <textarea id="update-message" data-field="force_update_message" maxlength="500" rows="3"></textarea>
+        </article>
+      </section>
+      <section id="history" class="view" hidden>
+        <div class="panel">
+          <h2>Recent changes</h2>
+          <p class="hint">Read-only history of published changes. Blocking changes always require a new owner approval.</p>
+          <ol id="history-list" class="history-list"></ol>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="review">
+    <form id="publish-form">
+      <h2>Review changes</h2>
+      <p id="review-warning" class="warning" hidden></p>
+      <ul id="review-list" class="changes"></ul>
+      <label for="publish-reason">Change note</label>
+      <input id="publish-reason" required maxlength="160" placeholder="Why are you making this change?">
+      <div id="confirmation" hidden>
+        <label for="confirm-text">Type PUBLISH to confirm these restricted changes</label>
+        <input id="confirm-text" autocomplete="off">
+        <label for="master-key">Owner master key</label>
+        <input id="master-key" type="password" autocomplete="off" minlength="16" maxlength="256">
+        <p class="hint">Verified by the server for this publication only. Never stored in the browser or history.</p>
+      </div>
+      <div class="actions">
+        <button id="cancel" type="button" class="secondary">Cancel</button>
+        <button id="confirm" type="submit">Publish changes</button>
+      </div>
+      <p id="review-error" class="error" role="alert"></p>
+    </form>
+  </dialog>
+  <dialog id="notice-dialog">
+    <form method="dialog">
+      <h2 id="dialog-title">Qibla</h2>
+      <p id="dialog-notice"></p>
+      <button type="submit">Close</button>
+    </form>
+  </dialog>
+</body>
+</html>

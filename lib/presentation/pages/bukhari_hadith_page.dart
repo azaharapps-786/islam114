@@ -1,4 +1,6 @@
+import '../widgets/feature_notice.dart';
 import '../../core/l10n/app_strings.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -127,9 +129,12 @@ class _BukhariHadithPageState extends State<BukhariHadithPage> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => _ChapterPage(
-                          chapter: chapter,
-                          initialNumber: mark?['itemNumber'] as int?,
+                        builder: (_) => RemoteFeatureGate(
+                          feature: 'hadith',
+                          child: _ChapterPage(
+                            chapter: chapter,
+                            initialNumber: mark?['itemNumber'] as int?,
+                          ),
                         ),
                       ),
                     ),
@@ -155,7 +160,26 @@ class _ChapterPage extends StatefulWidget {
 }
 
 class _ChapterPageState extends State<_ChapterPage> {
+  final _search = TextEditingController();
   String _query = '';
+  int? _selectedNumber;
+  int _navigationRevision = 0;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _readFrom(int number) {
+    FocusScope.of(context).unfocus();
+    _search.clear();
+    setState(() {
+      _query = '';
+      _selectedNumber = number;
+      _navigationRevision++;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +194,10 @@ class _ChapterPageState extends State<_ChapterPage> {
                 hadith.arabic.contains(_query);
     }).toList();
     final start = _query.isEmpty
-        ? hadiths.indexWhere((hadith) => hadith.number == widget.initialNumber)
+        ? hadiths.indexWhere(
+            (hadith) =>
+                hadith.number == (_selectedNumber ?? widget.initialNumber),
+          )
         : 0;
     return Scaffold(
       appBar: AppBar(
@@ -185,17 +212,18 @@ class _ChapterPageState extends State<_ChapterPage> {
       ),
       body: _HadithLayout(
         hint: 'Search this chapter',
+        controller: _search,
         onSearch: (query) => setState(() => _query = query),
         child: hadiths.isEmpty
             ? const Center(child: AppText('No matching narrations.'))
             : ScrollablePositionedList.builder(
-                key: ValueKey(_query),
+                key: ValueKey((_query, _navigationRevision)),
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 initialScrollIndex: start < 0 ? 0 : start,
                 itemCount: hadiths.length,
                 itemBuilder: (context, index) {
                   final item = hadiths[index];
-                  return HadithCard(
+                  final card = HadithCard(
                     key: ValueKey(item.number),
                     hadithNumber: item.number,
                     textAr: item.arabic,
@@ -207,6 +235,16 @@ class _ChapterPageState extends State<_ChapterPage> {
                     chapterName: chapter.title,
                     surahOrChapterNumber: chapter.number,
                   );
+                  if (_query.isEmpty) return card;
+                  return Column(
+                    children: [
+                      TextButton(
+                        onPressed: () => _readFrom(item.number),
+                        child: const AppText('Read from here'),
+                      ),
+                      card,
+                    ],
+                  );
                 },
               ),
       ),
@@ -217,11 +255,13 @@ class _ChapterPageState extends State<_ChapterPage> {
 class _HadithLayout extends StatelessWidget {
   const _HadithLayout({
     required this.hint,
+    this.controller,
     required this.onSearch,
     required this.child,
   });
 
   final String hint;
+  final TextEditingController? controller;
   final ValueChanged<String> onSearch;
   final Widget child;
 
@@ -234,6 +274,7 @@ class _HadithLayout extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(16),
             child: TextField(
+              controller: controller,
               onChanged: (value) => onSearch(value.trim().toLowerCase()),
               decoration: InputDecoration(
                 labelText: hint,

@@ -9,13 +9,12 @@ plugins {
 
 val releaseFile = rootProject.file("key.properties")
 val releaseProperties = Properties()
-val previewBuild = providers.gradleProperty("islam114Preview").orNull == "true"
 if (releaseFile.isFile) releaseFile.inputStream().use { releaseProperties.load(it) }
 
 android {
     namespace = "com.azahar.islam114"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -32,7 +31,7 @@ android {
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        versionName = "${flutter.versionName}.26 WINTER"
     }
 
     if (releaseFile.isFile) {
@@ -44,12 +43,6 @@ android {
         }
     }
     buildTypes {
-        debug {
-            if (previewBuild) {
-                applicationIdSuffix = ".preview"
-                manifestPlaceholders["appLabel"] = "Islam114 Preview"
-            }
-        }
         release { signingConfig = signingConfigs.findByName("ownerRelease") }
     }
 }

@@ -1,4 +1,5 @@
 import '../../core/l10n/app_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -243,7 +244,7 @@ class _SurahDetailPageState extends State<SurahDetailPage> {
                 )
               : SafeArea(
                   top: false,
-                  child: _reader(content, display, roman, settings),
+                  child: _reader(context, content, display, roman, settings),
                 ),
         );
       },
@@ -251,6 +252,7 @@ class _SurahDetailPageState extends State<SurahDetailPage> {
   }
 
   Widget _reader(
+    BuildContext context,
     _ReaderContent content,
     SurahDisplaySettings display,
     bool roman,
@@ -613,7 +615,9 @@ class _ReaderNote extends StatelessWidget {
     title: Text(label),
     initiallyExpanded: initiallyExpanded,
     childrenPadding: const EdgeInsets.only(bottom: 8),
-    expandedAlignment: AlignmentDirectional.centerStart,
+    expandedAlignment: AlignmentDirectional.centerStart.resolve(
+      Directionality.of(context),
+    ),
     children: [SelectableText(text)],
   );
 }
